@@ -47,7 +47,14 @@ export function checkScreenGame(input) {
     picking = g.picking.map(n => cleanName(n, 24));
     if (picking.some(n => !gp.includes(n)) || new Set(picking).size !== picking.length) return { error: "picking is not valid" };
   }
-  return { game: { gp, rem: g.rem.slice(), cur: g.cur, round: g.round, hist, ...(members ? { members } : {}), ...(picking ? { picking } : {}), wins, done: !!g.done, winner } };
+  // A practice match of two sides (best of 3 to 9): games to win, and games won so far by each side
+  let match;
+  if (g.match != null) {
+    const m = g.match;
+    if (gp.length !== 2 || !m || !isInt(m.to, 2, 5) || !m.won || typeof m.won !== "object" || !gp.every(s => isInt(m.won[s], 0, m.to))) return { error: "match is not valid" };
+    match = { to: m.to, won: Object.fromEntries(gp.map(s => [s, m.won[s]])) };
+  }
+  return { game: { gp, rem: g.rem.slice(), cur: g.cur, round: g.round, hist, ...(members ? { members } : {}), ...(picking ? { picking } : {}), ...(match ? { match } : {}), wins, done: !!g.done, winner } };
 }
 
 // → {status, body}

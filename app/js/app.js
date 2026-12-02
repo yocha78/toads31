@@ -39,6 +39,14 @@ function matchWins(name){
   return name===m.a?m.wa:name===m.b?m.wb:0;
 }
 
+// Practice match between two players (or two duos), best of 3, 5, 7 or 9: S.pm = {a, b, wa, wb, to}
+// (to = games to win). Best of 1 keeps no match: each game stands alone, as before.
+const PM=()=>!isTour()&&S.pm&&S.g&&S.pm.to>1&&S.g.gp.length===2&&S.g.gp.includes(S.pm.a)&&S.g.gp.includes(S.pm.b)?S.pm:null;
+// Game 1 is on but nobody has scored yet: order and match length can still be changed
+const pmFresh=()=>{const p=PM();return !!(p&&p.wa+p.wb===0&&!S.g.done&&!S.g.hist.length)};
+const pmScore=p=>`${p.a} ${p.wa}–${p.wb} ${p.b}`;
+function renamePm(from,to){const p=S.pm;if(p){if(p.a===from)p.a=to;if(p.b===from)p.b=to}}
+
 /* ---------- rendering ---------- */
 function render(){
   // A TV screen shows nothing else, and leaves this phone's own state alone
@@ -202,6 +210,7 @@ async function registerPlayer(p){
       S.players=S.players.map(x=>x===p?r.item.name:x);
       S.teams.forEach(t=>{if(t.a===p)t.a=r.item.name;if(t.b===p)t.b=r.item.name});
       if(S.wins[p]!=null){S.wins[r.item.name]=S.wins[p];delete S.wins[p]}
+      renamePm(p,r.item.name);
     }
     NET.note=r.created?`${r.item.name} is registered.`:`${r.item.name} was already registered.`;
   }else NET.note=r.offline?`No signal, so ${p} stays a guest. Try Register again later.`:`Couldn't register ${p}: ${r.error}.`;
@@ -378,15 +387,16 @@ const svUrl=code=>location.origin+location.pathname+"#sv-"+code;
 const randCode=n=>{const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>A[x%A.length]).join("")};
 function screenSnapshot(){
   if(isTour())return null;
+  const pm=PM(), match=pm?{match:{to:pm.to,won:{[pm.a]:pm.wa,[pm.b]:pm.wb}}}:{};
   // Choosing the throwing order: the big screen shows the sides and the order so far
   if(S.stage==="order"&&S.ord){
     const o=S.ord, members=S.mode==="duo"?Object.fromEntries(S.teams.filter(t=>o.pending.includes(t.name.trim())).map(t=>[t.name.trim(),[t.a,t.b]])):null;
     return {gp:o.pending,rem:o.pending.map(()=>TARGET),cur:0,round:1,hist:[],done:false,winner:null,picking:o.order.slice(),
-      ...(members&&Object.keys(members).length===o.pending.length?{members}:{}),wins:Object.fromEntries(o.pending.map(n=>[n,matchWins(n)]).filter(([,w])=>w>0))};
+      ...(members&&Object.keys(members).length===o.pending.length?{members}:{}),...(o.to?{}:match),wins:Object.fromEntries(o.pending.map(n=>[n,matchWins(n)]).filter(([,w])=>w>0))};
   }
   const g=S.g;if(!g||!["game","win"].includes(S.stage))return null;
   const win=g.done&&S.last&&g.gp.includes(S.last.name)?S.last.name:null;
-  return {gp:g.gp,rem:g.rem,cur:g.cur,round:g.round,done:!!g.done,winner:win,...(g.members?{members:g.members}:{}),
+  return {gp:g.gp,rem:g.rem,cur:g.cur,round:g.round,done:!!g.done,winner:win,...(g.members?{members:g.members}:{}),...match,
     hist:g.hist.slice(-600).map(({p,s,before,round,bust,who,c})=>({p,s,before,round,bust,who,c})),
     wins:Object.fromEntries(g.gp.map(n=>[n,matchWins(n)]).filter(([,w])=>w>0))};
 }
@@ -426,10 +436,12 @@ function renderSV(){
   const V=SV, g=V.game;
   $("svMsg").hidden=!!g;$("svMsg").textContent=V.error||"Opening the game…";
   $("svMain").hidden=!g;
-  $("svInfo").textContent=g?[g.members?"Duo game":"Practice game",`code ${V.code}`,g.done?"Finished":`Round ${g.round}`,V.offline?"no signal, last scores shown":null].filter(Boolean).join(" · "):"";
+  // A match: "Best of 3 · Al 1–0 Bo"
+  const mt=g&&g.match&&g.gp.length===2?`Best of ${g.match.to*2-1} · ${g.gp.map(n=>`${n} ${g.match.won[n]||0}`).join(" – ")}`:null;
+  $("svInfo").textContent=g?[g.members?"Duo game":"Practice game",mt,`code ${V.code}`,g.done?"Finished":`Round ${g.round}`,V.offline?"no signal, last scores shown":null].filter(Boolean).join(" · "):"";
   if(!g)return;
   if(g.picking){
-    $("svInfo").textContent=[g.members?"Duo game":"Practice game",`code ${V.code}`,"Next game",V.offline?"no signal":null].filter(Boolean).join(" · ");
+    $("svInfo").textContent=[g.members?"Duo game":"Practice game",mt,`code ${V.code}`,"Next game",V.offline?"no signal":null].filter(Boolean).join(" · ");
     const left=g.gp.filter(n=>!g.picking.includes(n));
     $("svTurn").innerHTML=`<b>Throwing order</b><span>${left.length?"Each throws one toad: closest to the hole throws first":"Ready to start"}</span>`;
     $("svBoard").innerHTML=`<ol class="svorder">${g.gp.map((_,i)=>{const n=g.picking[i];
@@ -644,6 +656,7 @@ function renamePlayer(from,to){
   if(from===to||!S.players.includes(from)||S.players.includes(to))return;
   S.players=S.players.map(x=>x===from?to:x);
   S.teams.forEach(t=>{if(t.a===from)t.a=to;if(t.b===from)t.b=to});
+  renamePm(from,to);
 }
 
 // The venue is picked from the organiser's list, and can be left blank. A name that isn't on the
@@ -1085,9 +1098,9 @@ function renderOrder(){
   $("orderReset").disabled=!o.order.length;
   $("orderGo").disabled=left.length>0;
   $("orderBack").textContent=m?"Back to tables":"Back";
-  // First game of a match: how many games win it (default 2)
-  $("toWinBox").hidden=!(m&&o.to);
-  if(m&&o.to){
+  // First game of a match: how many games win it (tournament default 2; practice default 1)
+  $("toWinBox").hidden=!o.to;
+  if(o.to){
     $("toWinBtns").innerHTML=[1,2,3,4,5].map(n=>`<button type="button" data-to="${n}" aria-pressed="${n===o.to}"><small>Best of</small>${n*2-1}</button>`).join("");
     $("toWinHint").textContent=o.to===1?"Best of 1: one game decides the match.":`Best of ${o.to*2-1}: first to win ${o.to} games. The order is asked again only for a deciding game.`;
   }
@@ -1207,8 +1220,10 @@ function renderGame(){
   $("turnNeed").innerHTML=esc(`${g.members?g.gp[g.cur]+" · ":""}Needs ${r} · ${c} toad${c>1?"s":""} (max ${c*2}) · Round ${g.round}`)+(fin?` · <span class="canfin">can finish now</span>`:"");
   $("matchInfo").hidden=!m;
   if(m)$("matchInfo").textContent=`${tname(m.table)} · ${roundName(S.focus.ri)} · Best of ${Toads.toWin(m)*2-1} · Game ${gameNo(m)} · ${m.a} ${m.wa}–${m.wb} ${m.b}`;
+  const pm=!m&&PM();
+  if(pm){$("matchInfo").hidden=false;$("matchInfo").textContent=`Best of ${pm.to*2-1} · Game ${gameNo(pm)} · ${pmScore(pm)}`}
   // Before anyone scores in a match's first game, the order and match length can still be changed
-  $("lenBtn").hidden=!Toads.freshFirst(m);
+  $("lenBtn").hidden=!(Toads.freshFirst(m)||!m&&!isTour()&&S.g&&S.g.gp.length===2&&!S.g.done&&!S.g.hist.length&&(!PM()||pmFresh()));
   $("quitBtn").textContent=m?"Back to tables":"End game";
   $("pad").innerHTML=Toads.keypad(c,r).map(({n,bust})=>`<button data-s="${n}" class="${bust?"over":n===r?"fin":""}" aria-label="Score ${n}${bust?' (bust)':n===r?' (finishes)':''}">${n}</button>`).join("");
   closeFinish();
@@ -1313,6 +1328,21 @@ function renderWin(){
   $("undoWinBtn").hidden=!(S.last&&g.hist.length);
   const A=$("againBtn"), B=$("changeBtn");
   B.hidden=false;
+  const pm=!m&&PM();
+  if(pm){
+    const sides=[pm.a,pm.b], other=L.name===pm.a?pm.b:pm.a, hi=Math.max(pm.wa,pm.wb), lo=Math.min(pm.wa,pm.wb);
+    B.textContent=g.members?"Change teams":"Change players";B.onclick=()=>{S.stage="setup";render()};
+    if(pm.winner){
+      $("winLabel").textContent="Match won";
+      $("winInfo").textContent=`Beats ${other} ${hi}–${lo} in a best of ${pm.to*2-1}.`;
+      A.textContent="Play again";A.onclick=()=>askOrder(sides);
+    }else{
+      $("winLabel").textContent=`Game ${pm.wa+pm.wb} won`;
+      $("winInfo").textContent=`${pmScore(pm)}. Best of ${pm.to*2-1}: first to ${pm.to} games wins.`+(Toads.decider(pm)?" Next game decides it.":"");
+      A.textContent=`Start game ${gameNo(pm)}`;A.onclick=()=>{S.last=null;nextPracticeGame(pm)};
+    }
+    return;
+  }
   if(!m&&g.members){
     const [a,b]=g.members[L.name]||[];
     $("winLabel").textContent="Winning team";
@@ -1416,7 +1446,10 @@ function askOrder(players){
   const m=isTour()?M():null;
   // A match's first game: also choose how many games win the match
   const first=m&&m.wa+m.wb===0&&(!m.game||Toads.freshFirst(m));
-  S.ord={pending:players,order:[],...(first?{to:Number.isInteger(m.to)?m.to:Toads.defaultToWin(TOUR(),S.focus.ri)}:{})};S.stage="order";render();
+  // Practice with two players or two duos: a new match (or game 1 not yet scored) also chooses its length, best of 1 by default
+  const pfirst=!isTour()&&players.length===2&&(!PM()||pmFresh()||!!PM().winner);
+  const to=first?(Number.isInteger(m.to)?m.to:Toads.defaultToWin(TOUR(),S.focus.ri)):pfirst?(PM()?PM().to:S.pmTo||1):null;
+  S.ord={pending:players,order:[],...(to?{to}:{})};S.stage="order";render();
 }
 function pick(name){
   const o=S.ord;o.order.push(name);
@@ -1434,7 +1467,13 @@ function beginGame(order){
   if(S.mode==="duo"&&!isTour())g.members=Object.fromEntries(S.teams.map(t=>[t.name.trim(),[t.a,t.b]]));
   // Online, Single and Duo games are saved: they get an id, a start time and the venue
   if(NET.on&&!isTour()){g.id=newId();g.started=Date.now();g.venue=S.venue||null}
-  if(isTour()){const m=M();if(S.ord&&S.ord.to&&(!m.game||Toads.freshFirst(m)))m.to=S.ord.to;m.game=g}else S.g=g;
+  if(isTour()){const m=M();if(S.ord&&S.ord.to&&(!m.game||Toads.freshFirst(m)))m.to=S.ord.to;m.game=g}
+  else{
+    // A practice match starts (or restarts) when its length was just chosen
+    if(S.ord&&S.ord.to){const [a,b]=S.ord.pending;S.pmTo=S.ord.to;S.pm=S.ord.to>1?{a,b,wa:0,wb:0,to:S.ord.to}:null}
+    else if(order.length!==2)S.pm=null;
+    S.g=g;
+  }
   S.ord=null;S.last=null;S.stage="game";
   $("msg").textContent="";$("quitConfirm").hidden=true;render();
 }
@@ -1455,6 +1494,15 @@ function nextMatchGame(m){
     return;
   }
   askOrder([m.a,m.b]);
+}
+
+// A practice match's next game: the order swaps, except for the deciding game, which asks again
+function nextPracticeGame(pm){
+  const prev=S.g;
+  if(Toads.decider(pm)||!prev||prev.gp.length!==2){askOrder([pm.a,pm.b]);return}
+  const order=prev.gp.slice().reverse();
+  beginGame(order);
+  $("msg").textContent=`Game ${gameNo(pm)}: order swapped, ${order[0]} throws first.`;$("msg").className="msg good";
 }
 
 // Finishing can need fewer toads than the player had (e.g. 5 with 4 toads: 3 or 4 used).
@@ -1513,6 +1561,8 @@ function finishGame(name){
   const m=M();
   if(m)Toads.recordGameWin(S.tour,m,g,name);
   else{const k=winKey(g,name);S.wins[k]=(S.wins[k]||0)+1}
+  const pm=!m&&PM();
+  if(pm){if(name===pm.a)pm.wa++;else pm.wb++;pm.winner=pm.wa>=pm.to?pm.a:pm.wb>=pm.to?pm.b:null}
   if(g.id&&!m)ToadsApi.enqueue(Toads.gameRecord(g,{id:g.id,mode:g.members?"duo":"single",venue:g.venue,started:g.started,finished:Date.now()}));
   S.last={name};S.stage="win";render();
 }
@@ -1528,6 +1578,8 @@ function undoWin(){
   const m=M();
   if(m)Toads.undoGameWin(S.tour,m,L.name);
   else if(S.wins[winKey(g,L.name)])S.wins[winKey(g,L.name)]--;
+  const pm=!m&&PM();
+  if(pm){if(L.name===pm.a&&pm.wa)pm.wa--;else if(L.name===pm.b&&pm.wb)pm.wb--;pm.winner=null}
   if(g.id)ToadsApi.unqueue(g.id);
   g.done=false;S.last=null;undo();
 }
@@ -1737,7 +1789,7 @@ if(NET.on){
   $("statsConfirmYes").addEventListener("click",()=>{$("statsConfirm").hidden=true;const f=NET.onConfirm;NET.onConfirm=null;if(f)f()});
 }
 $("shuffleBtn").addEventListener("click",()=>{const a=S.players;for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}render()});
-$("startBtn").addEventListener("click",()=>S.mode==="tournament"?(liveCreating()?createLive():startTournament()):(S.tour=null,askOrder(S.mode==="duo"?S.teams.map(t=>t.name.trim()):S.players.slice())));
+$("startBtn").addEventListener("click",()=>S.mode==="tournament"?(liveCreating()?createLive():startTournament()):(S.tour=null,S.pm=null,S.pmTo=null,askOrder(S.mode==="duo"?S.teams.map(t=>t.name.trim()):S.players.slice())));
 $("pickGrid").addEventListener("click",e=>{const b=e.target.closest("button[data-p]");if(!b)return;
   const o=S.ord;if(o.pending.length===2){o.order=[b.dataset.p,o.pending.find(p=>p!==b.dataset.p)];render();return}
   pick(b.dataset.p)});
@@ -1767,7 +1819,7 @@ $("finishBtns").addEventListener("click",e=>{const b=e.target.closest("button[da
 $("finishCancel").addEventListener("click",closeFinish);
 $("scorePop").addEventListener("click",()=>{clearTimeout(popTimer);$("scorePop").hidden=true});
 $("undoBtn").addEventListener("click",()=>{if(!tapGate())return;closeFinish();undo()});
-$("lenBtn").addEventListener("click",()=>{const m=M();if(Toads.freshFirst(m)){closeFinish();askOrder([m.a,m.b])}});
+$("lenBtn").addEventListener("click",()=>{const m=M();if(Toads.freshFirst(m)){closeFinish();askOrder([m.a,m.b])}else if(pmFresh()){closeFinish();askOrder([S.pm.a,S.pm.b])}});
 $("undoWinBtn").addEventListener("click",undoWin);
 // In a tournament, leaving a game keeps it on its table to carry on later
 $("quitBtn").addEventListener("click",()=>{if(M())goHub();else $("quitConfirm").hidden=false});

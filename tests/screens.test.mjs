@@ -74,3 +74,13 @@ test("checkScreenGame: the throwing order being picked is kept, checked against 
   assert.match(checkScreenGame({ ...base, picking: ["Zed"] }).error, /picking/);
   assert.match(checkScreenGame({ ...base, picking: ["Al", "Al"] }).error, /picking/);
 });
+
+test("checkScreenGame: a practice match score (best of 3 to 9) is kept for two sides only", () => {
+  const base = { gp: ["Al", "Bo"], rem: [31, 31], cur: 0, round: 1, hist: [] };
+  assert.deepEqual(checkScreenGame({ ...base, match: { to: 2, won: { Al: 1, Bo: 0 } } }).game.match, { to: 2, won: { Al: 1, Bo: 0 } });
+  assert.equal(checkScreenGame(base).game.match, undefined);
+  assert.match(checkScreenGame({ ...base, match: { to: 1, won: { Al: 0, Bo: 0 } } }).error, /match/);
+  assert.match(checkScreenGame({ ...base, match: { to: 2, won: { Al: 3, Bo: 0 } } }).error, /match/);
+  assert.match(checkScreenGame({ ...base, match: { to: 2, won: { Al: 1 } } }).error, /match/);
+  assert.match(checkScreenGame({ ...base, gp: ["Al", "Bo", "Cy"], rem: [31, 31, 31], match: { to: 2, won: { Al: 1, Bo: 0, Cy: 0 } } }).error, /match/);
+});

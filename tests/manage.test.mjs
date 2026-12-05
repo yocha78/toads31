@@ -93,9 +93,10 @@ test("edit a tournament: name, venue, a player's name, and the number of tables"
   // Al is really Alan; a game in progress keeps going under the new name
   const p = structuredClone(v.tour), m = T.matchOf(p, 0, 0), gid = uuid();
   await play(h, t, 0, tok0, [{ t: "start", ri: 0, mi: 0, gameId: gid, order: ["Al", "Bo"] }]);
-  assert.equal((await edit({ rename: { from: "Al", to: "bo" } })).status, 409);
-  assert.equal((await edit({ rename: { from: "Zed", to: "Zak" } })).status, 404);
-  assert.equal((await edit({ rename: { from: "Al", to: "Alan" } })).status, 200);
+  assert.equal((await edit({ fixName: { from: "Al", to: "bo" } })).status, 409);
+  assert.equal((await edit({ fixName: { from: "Zed", to: "Zak" } })).status, 404);
+  assert.equal((await edit({ rename: { from: "Al", to: "Alan" } })).status, 409, "no replacing during a game");
+  assert.equal((await edit({ fixName: { from: "Al", to: "Alan" } })).status, 200);
   v = (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament;
   assert.deepEqual(T.matchOf(v.tour, 0, 0).game.gp, ["Alan", "Bo"]);
   assert.equal(T.matchOf(v.tour, 0, 0).a, "Alan");
@@ -218,7 +219,7 @@ test("a player withdraws and a result is corrected, by the organiser only", asyn
   assert.equal((await edit({ setResult: { ri: 4, mi: 0, winner: "Cy", wa: 2, wb: 0 } })).status, 400);
 });
 
-test("a player is replaced mid-tournament: the new player takes their place; a removed player can't be replaced", async () => {
+test("a player is replaced mid-tournament: results so far keep their name, the new player shows as a replacement", async () => {
   const { h } = setup(), org = await orgToken(h);
   const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di"] })).body.tournament;
   const edit = body => call(h, "PATCH /tournaments/{id}", { id: t.id, token: org, body });
@@ -226,11 +227,38 @@ test("a player is replaced mid-tournament: the new player takes their place; a r
   assert.equal((await edit({ setResult: { ri: 0, mi: 0, winner: "Al", wa: 3, wb: 0 } })).status, 200);
   assert.equal((await edit({ rename: { from: "Al", to: "Ed" } })).status, 200);
   let v = await tour();
-  assert.deepEqual([T.matchOf(v, 0, 0).a, T.matchOf(v, 0, 0).winner, v.rounds[1][0].a], ["Ed", "Ed", "Ed"], "Ed carries on in Al's place");
+  const semi = T.matchOf(v, 0, 0), fin = v.rounds[1][0];
+  assert.deepEqual([semi.a, semi.winner], ["Al", "Al"], "Al still won the semi-final");
+  assert.equal(fin.a, "Ed");
+  assert.equal(T.label(fin, fin.a), "Ed (Al replacement)");
+  assert.equal(T.label(semi, semi.a), "Al");
+  assert.deepEqual(T.lineup(v).map(x => x.label), ["Ed (Al replacement)", "Bo", "Cy", "Di"]);
+  // Ed then hands over to Fi: still Al's place
+  assert.equal((await edit({ rename: { from: "Ed", to: "Fi" } })).status, 200);
+  v = await tour();
+  assert.equal(T.label(v.rounds[1][0], v.rounds[1][0].a), "Fi (Al replacement)");
   assert.equal((await edit({ withdraw: "Di" })).status, 200);
   v = await tour();
   assert.deepEqual([T.matchOf(v, 0, 1).winner, T.matchOf(v, 0, 1).wo, v.rounds[1][0].b], ["Cy", true, "Cy"], "Di's opponent goes through");
-  assert.equal((await edit({ rename: { from: "Di", to: "Fi" } })).status, 409);
+  assert.equal((await edit({ rename: { from: "Di", to: "Gus" } })).status, 409);
+  // Fi wins the final as Al's replacement
+  assert.equal((await edit({ setResult: { ri: 1, mi: 0, winner: "Fi", wa: 4, wb: 1 } })).status, 200);
+  assert.equal((await tour()).champion, "Fi");
+});
+
+test("a replacement in qualifying carries on the replaced player's results", () => {
+  const t = T.buildTour(["Al", "Bo", "Cy", "Di", "Ed"], 2, "quali"); T.settle(t);
+  const m0 = t.quali.matches[0];
+  T.recordGameWin(t, m0, { gp: [m0.a, m0.b], hist: [] }, m0.a); T.recordGameWin(t, m0, { gp: [m0.a, m0.b], hist: [] }, m0.a);
+  const winner = m0.winner;
+  assert.ok(T.replace(t, winner, "Zed").ok);
+  assert.equal(m0.winner, winner, "the played match keeps the real winner");
+  const row = T.standings(t).find(r => r.name === "Zed");
+  assert.deepEqual([row.w, row.place, row.label], [1, winner, `Zed (${winner} replacement)`]);
+  assert.ok(!T.standings(t).some(r => r.name === winner));
+  const rest = t.quali.matches.filter(m => !m.winner && (m.a === "Zed" || m.b === "Zed"));
+  assert.equal(rest.length, 1);
+  assert.match(T.replace(t, "Cy", "zed").error, /already playing/);
 });
 
 test("a late player joins: qualifying is reshuffled; the knockout needs a bye", async () => {
@@ -262,14 +290,17 @@ test("a removed or knocked-out player can come back in someone else's place", as
   const tour = async () => (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament.tour;
   assert.equal((await edit({ rename: { from: "Al", to: "Bo" } })).status, 409, "Bo is still playing");
   assert.equal((await edit({ withdraw: "Bo" })).status, 200);
+  assert.deepEqual(T.outPlayers(await tour()), ["Bo"]);
   assert.equal((await edit({ rename: { from: "Al", to: "bo" } })).status, 200);
   let v = await tour();
-  assert.deepEqual([T.matchOf(v, 0, 0).a, T.matchOf(v, 0, 0).b, T.matchOf(v, 0, 0).winner], ["Bo", "Bo (out)", "Bo"]);
-  assert.deepEqual(v.out, ["Bo (out)"]);
-  assert.deepEqual(T.outPlayers(v), ["Bo (out)"]);
+  const semi = T.matchOf(v, 0, 0);
+  assert.deepEqual([semi.a, semi.b, semi.winner, semi.wo], ["Al", "Bo", "Al", true], "the walkover stays as it was");
+  assert.equal(T.label(v.rounds[1][0], v.rounds[1][0].a), "Bo (Al replacement)");
+  assert.deepEqual(T.outPlayers(v).sort(), ["Al"]);
   // Cy beats Di in the other semi-final; Di comes back for Bo
   assert.equal((await edit({ setResult: { ri: 0, mi: 1, winner: "Cy", wa: 3, wb: 0 } })).status, 200);
   assert.equal((await edit({ rename: { from: "Bo", to: "Di" } })).status, 200);
   v = await tour();
-  assert.deepEqual([v.rounds[1][0].a, v.rounds[1][0].b, T.matchOf(v, 0, 1).b], ["Di", "Cy", "Di (out)"]);
+  assert.deepEqual([v.rounds[1][0].a, v.rounds[1][0].b, T.matchOf(v, 0, 1).b], ["Di", "Cy", "Di"]);
+  assert.equal(T.label(v.rounds[1][0], "Di"), "Di (Al replacement)");
 });

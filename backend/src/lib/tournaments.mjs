@@ -229,6 +229,7 @@ function renameIn(tour, from, to) {
     for (const g of m.games || []) if (g[from]) { g[to] = g[from]; delete g[from]; }
   }
   if (tour.quali) tour.quali.draw = tour.quali.draw.map(swap);
+  if (tour.out) tour.out = tour.out.map(swap);
   tour.champion = swap(tour.champion);
 }
 const listKey = item => ({ PK: "TOURNS", SK: `T#${item.created}#${item.id}` });
@@ -274,9 +275,20 @@ export async function editTournament(db, table, id, input) {
       const names = drawOrder(item, tour);
       if (!names.includes(rename.from)) return { reply: { status: 404, body: { error: `${rename.from} isn't in this tournament` } } };
       if ((tour.out || []).includes(rename.from)) return { reply: { status: 409, body: { error: `${rename.from} has been removed from this tournament` } } };
-      if (names.some(n => n !== rename.from && nameKey(n) === nameKey(rename.to))) return { reply: { status: 409, body: { error: `${rename.to} is already in this tournament` } } };
+      let players = names;
+      const was = names.find(n => n !== rename.from && nameKey(n) === nameKey(rename.to));
+      if (was) {
+        // A player who was removed or knocked out comes back in someone else's place: their old results
+        // stay under "<name> (out)", so the name is only in play once
+        if (!Toads.outPlayers(tour).includes(was)) return { reply: { status: 409, body: { error: `${rename.to} is already in this tournament` } } };
+        let old = `${was.slice(0, 18)} (out)`;
+        for (let i = 2; names.some(n => nameKey(n) === nameKey(old)); i++) old = `${was.slice(0, 16)} (out ${i})`;
+        renameIn(tour, was, old);
+        players = names.map(n => (n === was ? old : n));
+        rename.to = was;
+      }
       renameIn(tour, rename.from, rename.to);
-      item.players = names.map(n => (n === rename.from ? rename.to : n));
+      item.players = players.map(n => (n === rename.from ? rename.to : n));
     }
     if (b.first !== undefined) { if (b.first > 1) tour.first = b.first; else delete tour.first; }
     if (b.tables !== undefined && b.tables !== tour.tables) {

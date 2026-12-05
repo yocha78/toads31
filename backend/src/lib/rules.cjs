@@ -219,6 +219,13 @@ function addToQuali(tour,name){
   settle(tour);assignTables(tour);
   return {ok:true,extra};
 }
+// Players no longer playing: removed by the organiser (tour.out) or beaten in the knockout.
+// The organiser can bring one back in place of someone else (Change a player → Replace).
+function outPlayers(tour){
+  const gone=new Set(tour.out||[]);
+  for(const r of tour.rounds)for(const m of r)if(m.winner&&!m.bye&&m.a&&m.b)gone.add(m.winner===m.a?m.b:m.a);
+  return [...gone];
+}
 // Organiser: set or correct a match result {ri, mi, winner, wa, wb} when scoring went wrong.
 // Not while a game is being played on it, nor once a game has started on the back of its result.
 function setResult(tour,r){
@@ -367,6 +374,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,addPlayer,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,addPlayer,outPlayers,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

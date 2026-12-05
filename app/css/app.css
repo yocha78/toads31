@@ -531,3 +531,36 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 }
 .printn{display:flex;align-items:center;gap:10px;margin:8px 0}
 .printn input{width:5em}
+/* Manage tournaments → Edit: tabs (Dec 2026) */
+.etabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--line);padding:3px;border-radius:12px}
+.etabs button{border:0;background:none;padding:8px 4px;border-radius:9px;font:inherit;font-size:.85rem;font-weight:700;color:var(--muted);min-height:38px}
+.etabs button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.emsg{margin:0}
+.epane{display:flex;flex-direction:column;gap:10px}
+.epane label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+.epane .row{display:flex;gap:8px;align-items:stretch}
+.epane .row input{flex:1;min-width:0}
+.epane select{padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+.danger-zone{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:2px solid var(--bad);border-radius:12px;font-size:.85rem;color:var(--muted)}
+.danger-zone>span:first-child{color:var(--bad);font-weight:700}
+.danger-zone .row{flex-wrap:wrap}
+.danger-zone .row button{flex:1;border:2px solid var(--bad);color:var(--bad);background:var(--surface);font-weight:700}
+.plist,.rlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.prow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.prow .pn{flex:1;min-width:0;font-weight:700}
+.prow.out .pn{color:var(--muted);font-weight:400}
+.prow .pb{display:flex;gap:6px}
+.prow .pb .x.on{background:var(--ink);color:var(--surface)}
+.prow.open{border-color:var(--brass)}
+.ppanel{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
+.ppanel button.danger{border:2px solid var(--bad);background:var(--bad);color:#fff;font-weight:700}
+.padd{display:flex;flex-direction:column;gap:6px}
+.rgroup h4{margin:4px 0;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.rlist li{display:flex;flex-direction:column;gap:6px}
+.rbtn{display:flex;justify-content:space-between;gap:8px;text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font:inherit;color:var(--ink)}
+.rbtn i{font-style:normal;color:var(--muted);font-size:.85rem;text-align:right}
+.rlist li.open .rbtn{border-color:var(--brass)}
+.rlist .row select{flex:1;min-width:0}
+.ppanel .row{flex-wrap:wrap}
+.ppanel .row input{flex:1 1 100%}
+.ppanel .row button{flex:1}

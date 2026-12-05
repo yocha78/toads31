@@ -682,12 +682,13 @@ function tableRows(tour){
 // their opponent goes through)
 function playerRows(t){
   const out=t.out||[], names=drawNames(t), left=names.filter(n=>!out.includes(n)), cp=NET.chg||{}, sel=left.includes(cp.name)?cp.name:"";
+  const back=Toads.outPlayers(t).filter(n=>!/ \(out( \d+)?\)$/.test(n)).sort((a,b)=>a.localeCompare(b));
   const reg=(NET.players||[]).map(p=>p.name).filter(n=>!names.some(x=>nameKey(x)===nameKey(n))).sort((a,b)=>a.localeCompare(b));
   return `<div class="tedit chgp"><span>Change a player</span>
     <select data-chg><option value="">Player…</option>${left.map(n=>`<option${n===sel?" selected":""}>${esc(n)}</option>`).join("")}</select>
     ${sel?`<span class="row"><input type="text" data-repl list="replOptions" maxlength="24" placeholder="Replace with…" autocomplete="off" value="${esc(cp.to||"")}"><button type="button" class="primary" data-replgo>Replace</button></span>
-    <datalist id="replOptions">${reg.map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist>
-    <span class="hint">The new player takes ${esc(sel)}'s place: matches still to play, and results so far.</span>
+    <datalist id="replOptions">${back.filter(n=>n!==sel).map(n=>`<option value="${esc(n)}">already out</option>`).join("")}${reg.map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist>
+    <span class="hint">The new player takes ${esc(sel)}'s place: matches still to play, and results so far.${back.some(n=>n!==sel)?` A player who is already out can come back this way (${back.filter(n=>n!==sel).map(esc).join(", ")}); their earlier results stay under "name (out)".`:""}</span>
     <span class="row"><button type="button" class="danger${cp.armed?" armed":""}" data-wdgo>${cp.armed?`Yes, remove ${esc(sel)}`:`Remove ${esc(sel)} without a replacement`}</button>${cp.armed?`<button type="button" data-wdno>Keep ${esc(sel)}</button>`:""}</span>
     <span class="hint">${cp.armed?"Their matches still to play are given to their opponents, who go through. This can't be undone.":"Their matches still to play become walkovers: in the knockout their opponent goes through to the next round."}</span>`
     :`<span class="hint">Pick a player to replace them with someone else, or to remove them.</span>`}

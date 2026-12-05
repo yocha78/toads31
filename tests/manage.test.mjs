@@ -254,3 +254,22 @@ test("a late player joins: qualifying is reshuffled; the knockout needs a bye", 
   assert.equal(r2.status, 409);
   assert.match(r2.body.error, /no bye/);
 });
+
+test("a removed or knocked-out player can come back in someone else's place", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di"] })).body.tournament;
+  const edit = body => call(h, "PATCH /tournaments/{id}", { id: t.id, token: org, body });
+  const tour = async () => (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament.tour;
+  assert.equal((await edit({ rename: { from: "Al", to: "Bo" } })).status, 409, "Bo is still playing");
+  assert.equal((await edit({ withdraw: "Bo" })).status, 200);
+  assert.equal((await edit({ rename: { from: "Al", to: "bo" } })).status, 200);
+  let v = await tour();
+  assert.deepEqual([T.matchOf(v, 0, 0).a, T.matchOf(v, 0, 0).b, T.matchOf(v, 0, 0).winner], ["Bo", "Bo (out)", "Bo"]);
+  assert.deepEqual(v.out, ["Bo (out)"]);
+  assert.deepEqual(T.outPlayers(v), ["Bo (out)"]);
+  // Cy beats Di in the other semi-final; Di comes back for Bo
+  assert.equal((await edit({ setResult: { ri: 0, mi: 1, winner: "Cy", wa: 3, wb: 0 } })).status, 200);
+  assert.equal((await edit({ rename: { from: "Bo", to: "Di" } })).status, 200);
+  v = await tour();
+  assert.deepEqual([v.rounds[1][0].a, v.rounds[1][0].b, T.matchOf(v, 0, 1).b], ["Di", "Cy", "Di (out)"]);
+});

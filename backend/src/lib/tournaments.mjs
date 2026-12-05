@@ -238,7 +238,7 @@ const putList = (db, table, item) =>
 // Organiser: change the name, venue or number of tables, correct a player's name, name the tables,
 // or take one table out (only while no game has started on its match) and put it back.
 // input {name?, venue?, tables?, first? (pub number of its first table), rename?: {from, to}, tableNames?: {n: name}, removeTable?: n, restoreTable?: n,
-//        withdraw?: name, setResult?: {ri, mi, winner, wa, wb}}
+//        withdraw?: name, addPlayer?: name (a late player joins), setResult?: {ri, mi, winner, wa, wb}}
 export async function editTournament(db, table, id, input) {
   const b = input || {};
   const name = b.name === undefined ? undefined : cleanName(b.name, 40);
@@ -263,6 +263,11 @@ export async function editTournament(db, table, id, input) {
     const to = cleanName(b.rename.to, 24);
     if (typeof b.rename.from !== "string" || !to) return { status: 400, body: { error: "the new name must be 1 to 24 characters, without < or >" } };
     rename = { from: b.rename.from, to };
+  }
+  let add = null, added = null;
+  if (b.addPlayer !== undefined) {
+    add = cleanName(b.addPlayer, 24);
+    if (!add) return { status: 400, body: { error: "the new player's name must be 1 to 24 characters, without < or >" } };
   }
   const r = await mutate(db, table, id, (item, tour) => {
     if (rename && rename.from !== rename.to) {
@@ -308,6 +313,18 @@ export async function editTournament(db, table, id, input) {
       const r = Toads.withdraw(tour, String(b.withdraw));
       if (r.error) return { reply: { status: /isn't/.test(r.error) ? 404 : 409, body: { error: r.error } } };
     }
+    // A late player joins: qualifying reshuffles the matches still waiting; the knockout needs a free bye
+    if (add) {
+      const shut = closed(item);
+      if (shut) return shut;
+      const names = drawOrder(item, tour);
+      if (names.some(n => nameKey(n) === nameKey(add))) return { reply: { status: 409, body: { error: `${add} is already in this tournament` } } };
+      if (names.length >= MAX_PLAYERS) return { reply: { status: 409, body: { error: `a tournament has at most ${MAX_PLAYERS} players` } } };
+      const r = Toads.addPlayer(tour, add);
+      if (r.error) return { reply: { status: 409, body: { error: r.error } } };
+      item.players = [...names, add];
+      added = { name: add, extra: r.extra, bye: r.bye || null };
+    }
     // Set or correct a match result {ri, mi, winner, wa, wb}
     if (b.setResult !== undefined) {
       const r = Toads.setResult(tour, b.setResult || {});
@@ -319,7 +336,7 @@ export async function editTournament(db, table, id, input) {
     }
     if (name !== undefined) item.name = name;
     if (venue !== undefined) item.venue = venue;
-    return { write: true, reply: { status: 200, body: { saved: true } }, after: it => (name !== undefined || venue !== undefined) && putList(db, table, it) };
+    return { write: true, reply: { status: 200, body: added ? { saved: true, added } : { saved: true } }, after: it => (name !== undefined || venue !== undefined) && putList(db, table, it) };
   });
   return r;
 }

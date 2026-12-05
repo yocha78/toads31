@@ -232,3 +232,25 @@ test("a player is replaced mid-tournament: the new player takes their place; a r
   assert.deepEqual([T.matchOf(v, 0, 1).winner, T.matchOf(v, 0, 1).wo, v.rounds[1][0].b], ["Cy", true, "Cy"], "Di's opponent goes through");
   assert.equal((await edit({ rename: { from: "Di", to: "Fi" } })).status, 409);
 });
+
+test("a late player joins: qualifying is reshuffled; the knockout needs a bye", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di", "Ed"] })).body.tournament;
+  const edit = (body, token = org) => call(h, "PATCH /tournaments/{id}", { id: t.id, token, body });
+  const tour = async () => (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament.tour;
+  assert.equal((await edit({ addPlayer: "Fi" }, null)).status, 401);
+  assert.equal((await edit({ addPlayer: "" })).status, 400);
+  assert.equal((await edit({ addPlayer: "bo" })).status, 409);
+  const r = await edit({ addPlayer: "Fi" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.added, { name: "Fi", extra: [], bye: null });
+  const v = await tour();
+  assert.equal(v.n, 6);
+  assert.equal(v.quali.matches.filter(m => m.a === "Fi" || m.b === "Fi").length, 2);
+  const list = (await call(h, "GET /tournaments", { token: org, query: { all: "1" } })).body.tournaments;
+  assert.equal(list[0].players, 6);
+  const k = (await create(h, { players: ["Al", "Bo", "Cy", "Di"] })).body.tournament;
+  const r2 = await call(h, "PATCH /tournaments/{id}", { id: k.id, token: org, body: { addPlayer: "Fi" } });
+  assert.equal(r2.status, 409);
+  assert.match(r2.body.error, /no bye/);
+});

@@ -172,6 +172,53 @@ function withdraw(tour,name){
   settle(tour);freeTables(tour);assignTables(tour);
   return {ok:true};
 }
+// Organiser: a late player joins a tournament that has started. → {ok, extra:[names]} | {error}
+// Qualifying: matches already played, under way or called to a table stay as they are (and keep their place in
+// the list, so phones scoring them aren't disturbed). The newcomer takes over half of a waiting match each time:
+// A v B becomes A v New and New v B, so everyone still plays the same number of matches. If too few matches are
+// waiting, the newcomer plays others directly and those players get an extra match (listed in extra).
+// The knockout size follows the new number of players (e.g. 7 → 8 players: all 8 go through).
+// Knockout: the newcomer takes a round-1 bye whose next match hasn't started; with none left, they can't join.
+function addPlayer(tour,name){
+  const q=tour.quali, names=q?q.draw:tour.rounds[0].flatMap(m=>[m.a,m.b]).filter(Boolean);
+  const key=s=>String(s).toLowerCase();
+  if(names.some(n=>key(n)===key(name)))return {error:`${name} is already in this tournament`};
+  if(q&&!qualiDone(tour))return addToQuali(tour,name);
+  const R=tour.rounds;
+  const j=R.length>1?R[0].findIndex((m,j)=>{const nx=R[1][Math.floor(j/2)];return m.bye&&!nx.game&&!nx.winner}):-1;
+  if(j<0)return {error:`There's no bye left in the knockout, so ${name} can't join now`};
+  const m=R[0][j];m.b=name;m.bye=false;m.winner=null;m.wa=m.wb=0;
+  tour.n++;settle(tour);freeTables(tour);assignTables(tour);
+  return {ok:true,extra:[],bye:m.a};
+}
+function addToQuali(tour,name){
+  const q=tour.quali, out=tour.out||[], per=q.per||2;
+  const waiting=m=>!m.winner&&!m.game&&m.table==null;
+  // Waiting matches, each player at most once, so the newcomer meets nobody twice
+  const met=new Set(), split=[];
+  for(const m of q.matches){
+    if(split.length*2>=per)break;
+    if(!waiting(m)||out.includes(m.a)||out.includes(m.b)||met.has(m.a)||met.has(m.b))continue;
+    split.push(m);met.add(m.a);met.add(m.b);
+  }
+  const extra=[];
+  for(const m of split){q.matches.push({...mk(name,m.b),games:[]});m.b=name}
+  // Still short (odd number per player, or qualifying nearly over): play those with the fewest matches, met least
+  const count=p=>q.matches.filter(m=>m.a===p||m.b===p).length;
+  let need=per-split.length*2;
+  const pool=q.draw.filter(p=>!out.includes(p)&&!met.has(p)).sort((x,y)=>count(x)-count(y));
+  while(need>0&&pool.length){const p=pool.shift();q.matches.push({...mk(name,p),games:[]});extra.push(p);need--}
+  q.draw.push(name);tour.n++;
+  const K=knockSize(tour.n);
+  if(K!==q.K){
+    q.K=K;
+    const rounds=[Array.from({length:K/2},()=>mk(null,null))];
+    while(rounds[rounds.length-1].length>1)rounds.push(Array.from({length:rounds[rounds.length-1].length/2},()=>mk(null,null)));
+    tour.rounds=rounds;
+  }
+  settle(tour);assignTables(tour);
+  return {ok:true,extra};
+}
 // Organiser: set or correct a match result {ri, mi, winner, wa, wb} when scoring went wrong.
 // Not while a game is being played on it, nor once a game has started on the back of its result.
 function setResult(tour,r){
@@ -320,6 +367,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,addPlayer,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

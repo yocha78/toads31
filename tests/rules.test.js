@@ -289,3 +289,54 @@ test("the organiser sets or corrects a result until a game is played on the back
   assert.match(T.setResult(t,{ri:1,mi:0,winner:"P2",wa:2,wb:0}).error,/3 games/,"semi-finals are best of 5");
   assert.match(T.setResult(t,{ri:1,mi:0,winner:"P2",wa:3,wb:0}).error,/being played/);
 });
+
+const qCount=(t,p)=>t.quali.matches.filter(m=>m.a===p||m.b===p).length;
+test("a late player joins qualifying: waiting matches are split, played and started ones stay where they are",()=>{
+  const t=T.buildTour(names(6),2,"quali");T.settle(t);T.assignTables(t);
+  winMatch(t,t.quali.matches[0],"P1");T.assignTables(t);
+  const before=t.quali.matches.map(m=>({a:m.a,b:m.b,table:m.table,winner:m.winner}));
+  const onTable=t.quali.matches.map((m,i)=>i).filter(i=>t.quali.matches[i].table!=null&&!t.quali.matches[i].winner);
+  assert.ok(onTable.length);
+  const r=T.addPlayer(t,"Zed");
+  assert.ok(r.ok);assert.deepEqual(r.extra,[]);
+  assert.equal(t.n,7);assert.ok(t.quali.draw.includes("Zed"));
+  assert.deepEqual(t.quali.matches[0],{...t.quali.matches[0],...before[0]},"played match unchanged");
+  for(const i of onTable)assert.deepEqual([t.quali.matches[i].a,t.quali.matches[i].b],[before[i].a,before[i].b],"called match unchanged");
+  for(const p of [...names(6),"Zed"])assert.equal(qCount(t,p),2,p+" still plays 2");
+  const zed=t.quali.matches.filter(m=>m.a==="Zed"||m.b==="Zed").map(m=>m.a==="Zed"?m.b:m.a);
+  assert.equal(new Set(zed).size,2,"Zed meets two different players");
+  assert.match(T.addPlayer(t,"zed").error,/already/);
+  // 7 players: top 4 still go through; finish and check the knockout fills
+  for(const m of t.quali.matches)if(!m.winner)winMatch(t,m,m.a);
+  assert.equal(t.rounds[0].length,2);assert.ok(t.rounds[0].every(m=>m.a&&m.b));
+});
+
+test("a late player who makes a power of two grows the knockout; with nothing waiting they play others directly",()=>{
+  const t=T.buildTour(names(7),3,"quali");T.settle(t);
+  for(const m of t.quali.matches)winMatch(t,m,m.a);
+  // qualifying finished: P8 is too late
+  assert.match(T.addPlayer(t,"P8").error,/no bye/);
+  const u=T.buildTour(names(7),3,"quali");T.settle(u);
+  for(const m of u.quali.matches.slice(0,-1))winMatch(u,m,m.a);
+  u.quali.matches.at(-1).table=0; // the last match is called to a table: nothing waits
+  const r=T.addPlayer(u,"P8");
+  assert.ok(r.ok);
+  assert.equal(qCount(u,"P8"),2);
+  assert.equal(r.extra.length,2,"two direct matches: those players play an extra one");
+  assert.equal(u.quali.K,8);assert.equal(u.rounds.length,3);
+});
+
+test("a late player takes a knockout bye, only while the bye player's next match hasn't started",()=>{
+  const t=T.buildTour(names(6),2,"byes",()=>0.5);T.settle(t);T.assignTables(t);
+  const byes=t.rounds[0].filter(m=>m.bye);assert.equal(byes.length,2);
+  const r=T.addPlayer(t,"Gus");
+  assert.ok(r.ok);assert.equal(r.bye,byes[0].a);
+  assert.equal(byes[0].b,"Gus");assert.ok(!byes[0].bye);assert.equal(byes[0].winner,null);
+  assert.equal(t.n,7);
+  // the other bye: its next match starts, then nobody else can join
+  const j=t.rounds[0].indexOf(byes[1]), nx=t.rounds[1][Math.floor(j/2)], other=t.rounds[0][j^1];
+  winMatch(t,other,other.a);T.assignTables(t);nx.game={done:false};
+  assert.match(T.addPlayer(t,"Hal").error,/no bye left/);
+  const k=T.buildTour(names(4),2,"knockout");T.settle(k);
+  assert.match(T.addPlayer(k,"Hal").error,/no bye left/);
+});

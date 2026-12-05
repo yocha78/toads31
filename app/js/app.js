@@ -295,19 +295,7 @@ function renderTours(){
   $("toursList").innerHTML=(list||[]).map(t=>{
     const on=a.id===t.id, id=esc(t.id);
     let extra="";
-    if(on&&a.kind==="edit"){
-      const d=a.data, names=d?drawNames(d.tour):[], maxT=Math.max(1,Math.min(MAX_TABLES,Math.floor(t.players/2)));
-      extra=d?`<form class="touredit" data-edit="${id}">
-        <label>Name<input type="text" name="name" value="${esc(d.name)}" maxlength="40" autocomplete="off"></label>
-        <label>Venue<select name="venue">${venueOptions(d.venue)}</select></label>
-        <label>Pub tables it uses<select name="first">${firstOptions(d.tour.first||1,d.tour.tables)}</select></label>
-        <div class="tedit"><span>Tables</span>${tableRows(d.tour)}
-          ${d.tour.tables<maxT?`<button type="button" class="link" data-tbl="add">Add a table</button>`:""}</div>
-        ${playerRows(d.tour)}
-        ${fixRows(d.tour)}
-        <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div></form>`
-        :`<p class="hint">Loading…</p>`;
-    }
+    if(on&&a.kind==="edit")extra=a.data?editPanel(t,a.data):`<p class="hint">Loading…</p>`;
     if(on&&(a.kind==="restart"||a.kind==="delete"))extra=`<div class="confirm">
       <span>${a.kind==="restart"?`Start ${esc(t.name)} again from the draw? Every result goes, and phones scoring a table give it up.`:`Delete ${esc(t.name)} for everyone? Phones following it lose it. This can't be undone.`}</span>
       <label class="check"><input type="checkbox" data-games${a.kind==="restart"?" checked":""}> Also take its saved games out of the players' stats</label>
@@ -316,12 +304,19 @@ function renderTours(){
       <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary" type="button" data-yes="end">End tournament</button></div></div>`;
     return `<div class="tourcard" data-tour="${id}">
       <div class="tn"><b>${esc(t.name)}</b><span class="pill${t.status==="live"&&!t.champion?"":" idle"}">${esc(statusText(t))}</span></div>
-      <div class="ti">${t.venue?esc(t.venue)+" · ":""}${fmtDate(t.created)} · ${t.players} players · ${t.tables} table${t.tables===1?"":"s"} · code ${id}</div>
-      ${matchPlan(t)}
+      <div class="ti">${esc(tourLine(t))}</div>
+      <div class="ti">${t.venue?esc(t.venue)+" · ":""}${fmtDate(t.created)}</div>
       <div class="actions"><button type="button" class="primary" data-open>Open</button><a class="btn" href="${esc(tvUrl(t.id))}" target="_blank" rel="noopener">TV screen</a></div>
-      ${org?`<div class="tclaim"><button type="button" class="link" data-qrs>Table QR codes</button><button type="button" class="link" data-act="edit">Edit</button><button type="button" class="link" data-act="restart">Restart</button>${t.status==="live"?`<button type="button" class="link" data-act="end">End</button>`:""}<button type="button" class="link" data-act="delete">Delete</button></div>`:""}
+      ${org?`<div class="tclaim"><button type="button" class="link" data-qrs>Table QR codes</button>${on&&a.kind==="edit"?"":`<button type="button" class="link" data-act="edit">Edit</button>`}</div>`:""}
       ${extra}</div>`;
   }).join("");
+}
+// One line for a tournament card, e.g. "Qualifying · 3 of 9 played · 2 tables · code Y9KMJM"
+function tourLine(t){
+  const tour=Toads.buildTour(Array.from({length:t.players},(_,i)=>"p"+i),t.tables,t.format==="byes"?"byes":"quali",()=>0,t.per||2);
+  const total=(tour.quali?tour.quali.matches.length:0)+tour.rounds.flat().filter(m=>!m.bye).length, played=t.played||0;
+  const phase=t.status==="ended"?"Ended":t.champion?"Finished":tour.quali&&played<tour.quali.matches.length?"Qualifying":"Knockout";
+  return `${phase} · ${played} of ${total} played · ${t.players} players · ${t.tables} table${t.tables===1?"":"s"} · code ${t.id}`;
 }
 // How many matches a tournament has: per round, in total, and per table (each match is 2 or 3 games)
 function matchPlan(t){
@@ -356,9 +351,12 @@ async function tourAction(id,kind,el){
     tourDone(r.status===200?`${t.name} has ended. Everyone can still see the results.`:failMsg(r,"end it"),r.status===200);
   }
 }
-async function startEdit(id){
-  if(!NET.tourAct||NET.tourAct.id!==id)NET.chg=null;
-  NET.tourAct={id,kind:"edit",data:null};render();
+async function startEdit(id,tab){
+  const same=NET.tourAct&&NET.tourAct.id===id;
+  if(!same){NET.chg=null;NET.fixSel=null;NET.addName="";NET.editMsg=null}
+  tab=tab||(same&&NET.tourAct.tab)||"details";
+  const keep=same&&NET.tourAct.data;
+  NET.tourAct={id,kind:"edit",data:keep||null,tab};render();
   const r=await ToadsApi.tour("GET","/"+id);
   if(!NET.tourAct||NET.tourAct.id!==id)return;
   if(r.status===200&&r.data&&r.data.tournament)NET.tourAct.data=r.data.tournament;
@@ -370,16 +368,9 @@ async function saveEdit(form){
   const f=k=>form.elements[k].value.replace(/\s+/g," ").trim(), body={};
   if(f("name")!==d.name)body.name=f("name");
   if(f("venue")!==(d.venue||""))body.venue=f("venue")||null;
-  if(+f("first")!==(d.tour.first||1))body.first=+f("first");
-  const names={};
-  for(let k=0;k<d.tour.tables;k++){const el=form.elements["tname"+k];if(!el)continue;const v=el.value.replace(/\s+/g," ").trim();if(v!==((d.tour.names||{})[k]||""))names[k]=v}
-  if(Object.keys(names).length)body.tableNames=names;
-  if(!Object.keys(body).length){NET.tourAct=null;render();return}
+  if(!Object.keys(body).length){NET.editMsg={text:"Nothing to save: the name and venue haven't changed.",ok:true};render();return}
   const r=await ToadsApi.tour("PATCH","/"+id,body,"required");
-  if(r.status===200){
-    if(S.live&&S.live.id===id)liveFetch(true);
-    tourDone(`Saved ${body.name||d.name}.`,true);
-  }else{NET.toursMsg=failMsg(r,"save it");render()}
+  editDone(id,r,`saved ${body.name||d.name}${body.venue!==undefined?`, at ${body.venue||"no venue"}`:""}.`.replace(/^s/,"S"),"save it");
 }
 
 /* ---------- big screen for a practice game (#sv-<code>) ----------
@@ -669,99 +660,122 @@ function venueOptions(cur){
   return `<option value="">No venue</option>`+(keep?`<option selected>${esc(cur)}</option>`:"")
     +list.map(v=>`<option value="${esc(v.name)}"${cur&&nameKey(v.name)===nameKey(cur)?" selected":""}>${esc(v.name)}${v.area?` (${esc(v.area)})`:""}</option>`).join("");
 }
-// Edit form: every table, with its name, and Remove (only before its match starts) or Put back
-function tableRows(tour){
-  const off=tour.off||[], active=tour.tables-off.length;
-  return `<ul class="tlist">${Array.from({length:tour.tables},(_,k)=>{
-    const out=off.includes(k), m=Toads.allMatches(tour).find(({m})=>m.table===k&&!m.winner), busy=m&&m.m.game;
-    const act=out?`<button type="button" class="x" data-tbl="restore" data-k="${k}">Put back</button>`
-      :busy?`<span class="hint">Match under way</span>`
-      :active>1?`<button type="button" class="x" data-tbl="remove" data-k="${k}">Remove</button>`:"";
-    return `<li${out?` class="out"`:""}><input type="text" name="tname${k}" value="${esc((tour.names||{})[k]||"")}" placeholder="Table ${Toads.pubTable(tour,k)}" maxlength="20" aria-label="Name of table ${Toads.pubTable(tour,k)}"${out?" disabled":""}>${act}</li>`;
-  }).join("")}</ul>`;
+/* ---------- Manage tournaments → Edit: four tabs ----------
+   Details (name and venue, with its own Save, the match plan and the Danger zone), Tables, Players and Results.
+   Outside Details every button acts straight away and a "Done: …" line shows what happened (NET.editMsg). */
+// Redraw and put the cursor back in the same box (used when the hint under it changes while typing)
+function keepFocus(el){const sel="[data-addp]", pos=el.selectionStart;render();const n=document.querySelector("#toursList "+sel);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}
+const EDIT_TABS=[["details","Details"],["tables","Tables"],["players","Players"],["results","Results"]];
+function editPanel(t,d){
+  const tab=NET.tourAct.tab||"details", m=NET.editMsg;
+  const body=tab==="tables"?tablesTab(d.tour):tab==="players"?playersTab(d.tour):tab==="results"?resultsTab(d.tour):detailsTab(t,d);
+  return `<div class="touredit" data-edit-wrap>
+    <div class="etabs" role="tablist">${EDIT_TABS.map(([k,n])=>`<button type="button" role="tab" data-etab="${k}" aria-selected="${k===tab}"${k===tab?' class="on"':""}>${n}</button>`).join("")}</div>
+    ${m?`<p class="msg ${m.ok?"good":"bad"} emsg">${esc(m.text)}</p>`:""}
+    ${body}
+    <div class="actions"><button type="button" data-cancel>Close</button></div></div>`;
 }
-// Edit form: change a player during the tournament: replace them with someone else (they take over the
-// place, results so far and all), or remove them (their matches to come are walkovers, so in the knockout
-// their opponent goes through)
-function playerRows(t){
-  const up=Toads.lineup(t), names=Toads.everyone(t), left=up.filter(x=>!x.out).map(x=>x.name), cp=NET.chg||{}, sel=left.includes(cp.name)?cp.name:"";
+function detailsTab(t,d){
+  return `<form class="epane" data-edit="${esc(t.id)}">
+    <label>Name<input type="text" name="name" value="${esc(d.name)}" maxlength="40" autocomplete="off"></label>
+    <label>Venue<select name="venue">${venueOptions(d.venue)}</select></label>
+    <div class="actions"><button class="primary" type="submit">Save name and venue</button></div>
+    <div class="tedit"><span>Match plan</span>${matchPlan(t)}</div>
+    <div class="danger-zone"><span>Danger zone</span>
+      <div class="row"><button type="button" data-act="restart">Restart</button>${t.status==="live"?`<button type="button" data-act="end">End</button>`:""}<button type="button" data-act="delete">Delete</button></div>
+      <span class="hint">Restart goes back to the draw. End stops scoring and keeps the results. Delete removes it for everyone.</span></div>
+  </form>`;
+}
+// Tables: the pub tables it uses, each table's name (saved when you leave the box), Remove / Put back, Add a table
+function tablesTab(tour){
+  const off=tour.off||[], active=tour.tables-off.length, maxT=Math.max(1,Math.min(MAX_TABLES,Math.floor(tour.n/2)));
+  return `<div class="epane">
+    <label>Pub tables it uses<select data-first>${firstOptions(tour.first||1,tour.tables)}</select></label>
+    <ul class="tlist">${Array.from({length:tour.tables},(_,k)=>{
+      const out=off.includes(k), m=Toads.allMatches(tour).find(({m})=>m.table===k&&!m.winner), busy=m&&m.m.game;
+      const act=out?`<button type="button" class="x" data-tbl="restore" data-k="${k}">Put back</button>`
+        :busy?`<span class="hint">Match under way</span>`
+        :active>1?`<button type="button" class="x" data-tbl="remove" data-k="${k}">Remove</button>`:"";
+      return `<li${out?` class="out"`:""}><input type="text" data-tname="${k}" value="${esc((tour.names||{})[k]||"")}" placeholder="Table ${Toads.pubTable(tour,k)}" maxlength="20" aria-label="Name of table ${Toads.pubTable(tour,k)}"${out?" disabled":""}>${act}</li>`;
+    }).join("")}</ul>
+    ${tour.tables<maxT?`<button type="button" class="link" data-tbl="add">+ Add a table</button>`:""}
+    <span class="hint">Type a name to rename a table (blank = Table n). A table can only be removed before its match starts.</span></div>`;
+}
+// Players: + Add a player, then everyone with Replace and Remove; the details show once you tap one
+function playersTab(t){
+  const up=Toads.lineup(t), names=Toads.everyone(t), cp=NET.chg||{};
   const back=Toads.outPlayers(t).sort((a,b)=>a.localeCompare(b));
   const reg=(NET.players||[]).map(p=>p.name).filter(n=>!names.some(x=>nameKey(x)===nameKey(n))).sort((a,b)=>a.localeCompare(b));
-  return `<div class="tedit chgp"><span>Change a player</span>
-    <select data-chg><option value="">Player…</option>${up.filter(x=>!x.out).map(x=>`<option value="${esc(x.name)}"${x.name===sel?" selected":""}>${esc(x.label)}</option>`).join("")}</select>
-    ${sel?`<span class="row"><input type="text" data-repl list="replOptions" maxlength="24" placeholder="Replace with…" autocomplete="off" value="${esc(cp.to||"")}"><button type="button" class="primary" data-replgo>Replace</button><button type="button" data-fixgo2>Fix spelling</button></span>
-    <datalist id="replOptions">${back.filter(n=>n!==sel).map(n=>`<option value="${esc(n)}">already out</option>`).join("")}${reg.map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist>
-    <span class="hint">Replace: the new player plays ${esc(sel)}'s matches still to come and shows as "name (replacement)"; results so far keep ${esc(sel)}'s name.${back.some(n=>n!==sel)?` Someone already out can come back this way (${back.filter(n=>n!==sel).map(esc).join(", ")}).`:""} Fix spelling corrects the name everywhere instead.</span>
-    <span class="row"><button type="button" class="danger${cp.armed?" armed":""}" data-wdgo>${cp.armed?`Yes, remove ${esc(sel)}`:`Remove ${esc(sel)} without a replacement`}</button>${cp.armed?`<button type="button" data-wdno>Keep ${esc(sel)}</button>`:""}</span>
-    <span class="hint">${cp.armed?"Their matches still to play are given to their opponents, who go through. This can't be undone.":"Their matches still to play become walkovers: in the knockout their opponent goes through to the next round."}</span>`
-    :`<span class="hint">Pick a player to replace them with someone else, or to remove them.</span>`}
-    ${up.some(x=>x.out)?`<span class="hint">Removed: ${up.filter(x=>x.out).map(x=>esc(x.label)).join(", ")}.</span>`:""}</div>
-    ${addRows(t,reg)}`;
+  const opts=`<datalist id="replOptions">${back.map(n=>`<option value="${esc(n)}">already out</option>`).join("")}${reg.map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist>`;
+  const dry=JSON.parse(JSON.stringify(t)), canAdd=Toads.addPlayer(dry,"\u0001"), quali=t.quali&&!Toads.qualiDone(t);
+  const add=canAdd.error?`<li class="padd"><span class="hint">+ Add a player: no bye is left in the knockout, so nobody can join now.</span></li>`
+    :`<li class="padd"><span class="row"><input type="text" data-addp list="replOptions" maxlength="24" placeholder="+ Add a player" autocomplete="off" value="${esc(NET.addName||"")}"><button type="button" class="primary" data-addgo>Add</button></span>
+      ${NET.addName?`<span class="hint">${quali?"They join qualifying: the matches still waiting are reshuffled so they play as many as everyone else.":`They take ${esc(canAdd.bye)}'s bye.`}</span>`:""}</li>`;
+  const row=x=>{
+    const open=cp.name===x.name&&!x.out?cp.mode:null;
+    let panel="";
+    if(open==="replace")panel=`<div class="ppanel"><span class="row"><input type="text" data-repl list="replOptions" maxlength="24" placeholder="Name of the new player" autocomplete="off" value="${esc(cp.to||"")}"><button type="button" class="primary" data-replgo>Replace</button><button type="button" data-fixgo2>Fix spelling</button></span>
+      <span class="hint">${cp.to?`${esc(cp.to)} will play ${esc(x.name)}'s matches still to come. Results so far stay under ${esc(x.name)}.`:`Replace: someone else plays from now on. Fix spelling: same person, name corrected everywhere.`}</span></div>`;
+    if(open==="remove")panel=`<div class="ppanel"><span class="hint">Remove ${esc(x.name)}? Their matches still to come become walkovers. This can't be undone.</span>
+      <span class="row"><button type="button" class="danger armed" data-wdgo>Yes, remove ${esc(x.name)}</button><button type="button" data-wdno>Keep ${esc(x.name)}</button></span></div>`;
+    return `<li class="prow${x.out?" out":""}${open?" open":""}"><span class="pn">${esc(x.label)}${x.out?` <span class="wd">withdrew</span>`:""}</span>
+      ${x.out?"":`<span class="pb"><button type="button" class="x${open==="replace"?" on":""}" data-pact="replace" data-name="${esc(x.name)}">Replace</button><button type="button" class="x${open==="remove"?" on":""}" data-pact="remove" data-name="${esc(x.name)}">Remove</button></span>`}${panel}</li>`;
+  };
+  return `<div class="epane">${opts}<ul class="plist">${add}${up.map(row).join("")}</ul></div>`;
 }
-// Edit form: a late player joins. Qualifying: the matches still waiting are reshuffled to include them.
-// Knockout: they take a round-1 bye whose next match hasn't started; with no bye left, nobody can join.
-function addRows(t,reg){
-  const dry=JSON.parse(JSON.stringify(t)), r=Toads.addPlayer(dry,"\u0001"), quali=t.quali&&!Toads.qualiDone(t);
-  const body=r.error?`<span class="hint">There's no bye left in the knockout, so nobody can join now.</span>`
-    :`<span class="row"><input type="text" data-addp list="addOptions" maxlength="24" placeholder="New player's name" autocomplete="off"><button type="button" class="primary" data-addgo>Add</button></span>
-    <datalist id="addOptions">${reg.map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist>
-    <span class="hint">${quali?"Results so far stay. The qualifying matches still waiting are reshuffled so the new player plays as many as everyone else."
-      :`The new player takes ${esc(r.bye)}'s bye and plays them in ${esc(Toads.roundName(t,0).toLowerCase())}.`}</span>`;
-  return `<div class="tedit chgp"><span>Add a late player</span>${body}</div>`;
+// Results: matches grouped by round; tap one to set or correct its score (not while a game is on it)
+function resultsTab(t){
+  const ms=Toads.allMatches(t).filter(({m})=>m.a&&m.b&&!m.bye);
+  if(!ms.length)return `<div class="epane"><span class="hint">No matches with two players yet.</span></div>`;
+  const res=x=>x.game&&!x.game.done?"playing now":x.wo?`${x.winner} by walkover`:x.winner?`${x.winner} won ${Math.max(x.wa,x.wb)}–${Math.min(x.wa,x.wb)}`:"not played";
+  const groups=[];
+  for(const e of ms){const g=groups.at(-1);if(g&&g.ri===e.ri)g.list.push(e);else groups.push({ri:e.ri,list:[e]})}
+  return `<div class="epane">${groups.map(g=>`<div class="rgroup"><h4>${esc(Toads.roundName(t,g.ri))}</h4><ul class="rlist">${g.list.map(({m,ri,mi})=>{
+    const key=`${ri}:${mi}`, busy=m.game&&!m.game.done, open=NET.fixSel===key&&!busy, to=Toads.matchToWin(t,ri,m);
+    return `<li${open?' class="open"':""}><button type="button" class="rbtn" data-fixopen="${key}"${busy?" disabled":""}><span>${LB(m,m.a)} v ${LB(m,m.b)}</span><i>${esc(res(m))}</i></button>
+      ${open?`<span class="row"><select data-fixw>${[m.a,m.b].map(n=>`<option value="${esc(n)}"${n===m.winner?" selected":""}>${esc(n)}</option>`).join("")}</select>
+      <select data-fixs>${Array.from({length:to},(_,lo)=>`<option value="${lo}"${m.winner&&Math.min(m.wa,m.wb)===lo?" selected":""}>won ${to}–${lo}</option>`).join("")}</select>
+      <button type="button" class="primary" data-fixgo="${key}">Save result</button></span>`:""}</li>`;
+  }).join("")}</ul></div>`).join("")}</div>`;
 }
-// Edit form: set or correct a match result (not once a game has started on the back of it)
-function fixRows(t){
-  const ms=Toads.allMatches(t).filter(({m})=>m.a&&m.b&&!m.bye&&!(m.game&&!m.game.done));
-  if(!ms.length)return "";
-  const sel=NET.fixSel&&ms.find(({ri,mi})=>`${ri}:${mi}`===NET.fixSel)||ms[0], m=sel.m;
-  const res=x=>x.wo?`${x.winner} by walkover`:x.winner?`${x.winner} won ${Math.max(x.wa,x.wb)}–${Math.min(x.wa,x.wb)}`:"not played";
-  return `<div class="tedit"><span>Set or correct a result</span>
-    <select data-fixm>${ms.map(({m:x,ri,mi})=>`<option value="${ri}:${mi}"${x===m?" selected":""}>${esc(Toads.roundName(t,ri))}: ${esc(x.a)} v ${esc(x.b)} · ${esc(res(x))}</option>`).join("")}</select>
-    <span class="row"><select data-fixw>${[m.a,m.b].map(n=>`<option${n===m.winner?" selected":""}>${esc(n)}</option>`).join("")}</select>
-    <select data-fixs>${Array.from({length:Toads.matchToWin(t,sel.ri,m)},(_,lo)=>`<option value="${lo}"${m.winner&&Math.min(m.wa,m.wb)===lo?" selected":""}>won ${Toads.matchToWin(t,sel.ri,m)}–${lo}</option>`).join("")}</select>
-    <button type="button" class="x" data-fixgo>Save result</button></span></div>`;
-}
-async function leaveAction(id,name){
-  const r=await ToadsApi.tour("PATCH","/"+id,{withdraw:name},"required");
-  NET.chg=null;
-  NET.toursMsg=r.status===200?`${name} has been removed. Their matches to come are walkovers.`:failMsg(r,"remove them");
+// After an instant change: show the "Done" line, refresh the tournament and the list, stay on the same tab
+async function editDone(id,r,ok,what){
+  NET.editMsg=r.status===200?{text:"Done: "+ok,ok:true}:{text:failMsg(r,what),ok:false};
   if(r.status===200&&S.live&&S.live.id===id)liveFetch(true);
   loadTours();await startEdit(id);
+}
+const editPatch=(id,body)=>ToadsApi.tour("PATCH","/"+id,body,"required");
+async function leaveAction(id,name){
+  const r=await editPatch(id,{withdraw:name});
+  if(r.status===200)NET.chg=null;
+  editDone(id,r,`${name} has been removed. Their matches still to come are walkovers.`,"remove them");
 }
 async function addAction(id,name){
-  const r=await ToadsApi.tour("PATCH","/"+id,{addPlayer:name},"required");
-  const a=r.status===200&&r.data&&r.data.added;
-  NET.toursMsg=a?`${a.name} has joined.`+(a.bye?` They play ${a.bye} instead of the bye.`:a.extra&&a.extra.length?` To make up their matches, ${a.extra.join(" and ")} ${a.extra.length===1?"plays":"play"} an extra qualifying match.`:" The qualifying matches still waiting now include them.")
-    :failMsg(r,"add them");
-  if(r.status===200&&S.live&&S.live.id===id)liveFetch(true);
-  loadTours();await startEdit(id);
+  const r=await editPatch(id,{addPlayer:name}), a=r.status===200&&r.data&&r.data.added;
+  if(a){NET.addName="";NET.chg=null}
+  editDone(id,r,a?`${a.name} has joined.`+(a.bye?` They play ${a.bye} instead of the bye.`:a.extra&&a.extra.length?` To make up their matches, ${a.extra.join(" and ")} ${a.extra.length===1?"plays":"play"} an extra qualifying match.`:" The qualifying matches still waiting now include them."):"","add them");
 }
 async function replaceAction(id,from,to,fix){
-  const r=await ToadsApi.tour("PATCH","/"+id,fix?{fixName:{from,to}}:{rename:{from,to}},"required");
+  const r=await editPatch(id,fix?{fixName:{from,to}}:{rename:{from,to}});
   if(r.status===200)NET.chg=null;
-  NET.toursMsg=r.status===200?(fix?`${from} is now spelt ${to}.`:`${to} now plays in place of ${from}. Results so far stay under ${from}'s name.`):failMsg(r,fix?"change the name":"replace them");
-  if(r.status===200&&S.live&&S.live.id===id)liveFetch(true);
-  loadTours();await startEdit(id);
+  editDone(id,r,fix?`${from} is now spelt ${to}.`:`${to} now plays in place of ${from}. Results so far stay under ${from}.`,fix?"change the name":"replace them");
 }
-async function fixAction(id,form){
-  const [ri,mi]=form.querySelector("[data-fixm]").value.split(":").map(Number), w=form.querySelector("[data-fixw]").value, lo=+form.querySelector("[data-fixs]").value;
-  const m=Toads.matchOf(NET.tourAct.data.tour,ri,mi);if(!m)return;
-  const to=Toads.matchToWin(NET.tourAct.data.tour,ri,m), body={setResult:{ri,mi,winner:w,wa:w===m.a?to:lo,wb:w===m.b?to:lo}};
-  const r=await ToadsApi.tour("PATCH","/"+id,body,"required");
-  NET.toursMsg=r.status===200?`Result saved: ${w} won ${to}–${lo}.`:failMsg(r,"save the result");
-  if(r.status===200&&S.live&&S.live.id===id)liveFetch(true);
-  loadTours();await startEdit(id);
+async function fixAction(id,li,key){
+  const [ri,mi]=key.split(":").map(Number), w=li.querySelector("[data-fixw]").value, lo=+li.querySelector("[data-fixs]").value;
+  const t=NET.tourAct.data.tour, m=Toads.matchOf(t,ri,mi);if(!m)return;
+  const to=Toads.matchToWin(t,ri,m), r=await editPatch(id,{setResult:{ri,mi,winner:w,wa:w===m.a?to:lo,wb:w===m.b?to:lo}});
+  if(r.status===200)NET.fixSel=null;
+  editDone(id,r,`${Toads.roundName(t,ri)}: ${w} won ${to}–${lo}.`,"save the result");
 }
-// Remove, put back or add a table straight away, then show the form again with the new state
-async function tableAction(id,kind,k){
+// Remove, put back or add a table, pick the pub tables, or rename a table: all straight away
+async function tableAction(id,kind,k,val){
   const d=NET.tourAct&&NET.tourAct.data;if(!d)return;
   const nm=Toads.tableName(d.tour,k);
-  const body=kind==="add"?{tables:d.tour.tables+1}:kind==="remove"?{removeTable:k}:{restoreTable:k};
-  const r=await ToadsApi.tour("PATCH","/"+id,body,"required");
-  NET.toursMsg=r.status===200?(kind==="add"?`Added Table ${Toads.pubTable(d.tour,d.tour.tables)}.`:kind==="remove"?`Took ${nm} out. Its match waits for the next free table.`:`${nm} is back.`)
-    :failMsg(r,kind==="add"?"add a table":kind==="remove"?"remove it":"put it back");
-  if(r.status===200&&S.live&&S.live.id===id)liveFetch(true);
-  loadTours();await startEdit(id);
+  const body=kind==="add"?{tables:d.tour.tables+1}:kind==="remove"?{removeTable:k}:kind==="restore"?{restoreTable:k}:kind==="first"?{first:val}:{tableNames:{[k]:val}};
+  const r=await editPatch(id,body);
+  const ok=kind==="add"?`added Table ${Toads.pubTable(d.tour,d.tour.tables)}.`:kind==="remove"?`took ${nm} out. Its match waits for the next free table.`:kind==="restore"?`${nm} is back.`
+    :kind==="first"?`it now uses pub tables ${val} to ${val+d.tour.tables-1}.`:val?`Table ${Toads.pubTable(d.tour,k)} is now called ${val}.`:`Table ${Toads.pubTable(d.tour,k)} is back to its number.`;
+  editDone(id,r,ok.charAt(0).toUpperCase()+ok.slice(1),kind==="add"?"add a table":kind==="remove"?"remove it":kind==="restore"?"put it back":"save it");
 }
 
 /* ---------- live tournaments (online only) ---------- */
@@ -1674,36 +1688,50 @@ if(NET.on){
     const id=card.dataset.tour, act=e.target.closest("[data-act]"), yes=e.target.closest("[data-yes]");
     if(e.target.closest("[data-open]")){follow(id);return}
     if(e.target.closest("[data-qrs]")){openPrint(id);return}
-    if(e.target.closest("[data-cancel]")){NET.tourAct=null;render();return}
+    if(e.target.closest("[data-cancel]")){
+      // Cancel on a Danger zone question goes back to the Details tab; Close shuts the edit panel
+      if(NET.tourAct&&NET.tourAct.kind!=="edit"&&NET.tourAct.back){NET.tourAct={id,kind:"edit",data:NET.tourAct.back,tab:"details"};render();return}
+      NET.tourAct=null;NET.editMsg=null;render();return;
+    }
+    const et=e.target.closest("[data-etab]");if(et){NET.tourAct.tab=et.dataset.etab;NET.editMsg=null;render();return}
     const tb=e.target.closest("[data-tbl]");if(tb){tb.disabled=true;tableAction(id,tb.dataset.tbl,+tb.dataset.k);return}
+    const pa=e.target.closest("[data-pact]");if(pa){const c=NET.chg||{};NET.chg=c.name===pa.dataset.name&&c.mode===pa.dataset.pact?null:{name:pa.dataset.name,mode:pa.dataset.pact};NET.editMsg=null;render();return}
     if(e.target.closest("[data-wdgo]")){
       const c=NET.chg;if(!c||!c.name)return;
-      if(!c.armed){c.armed=true;render();return}
       e.target.disabled=true;leaveAction(id,c.name);return;
     }
-    if(e.target.closest("[data-wdno]")){if(NET.chg)NET.chg.armed=false;render();return}
+    if(e.target.closest("[data-wdno]")){NET.chg=null;render();return}
+    const fo=e.target.closest("[data-fixopen]");if(fo){NET.fixSel=NET.fixSel===fo.dataset.fixopen?null:fo.dataset.fixopen;NET.editMsg=null;render();return}
     if(e.target.closest("[data-replgo]")||e.target.closest("[data-fixgo2]")){
       const fix=!!e.target.closest("[data-fixgo2]"), c=NET.chg, to=card.querySelector("[data-repl]").value.replace(/\s+/g," ").trim();if(!c||!c.name)return;
-      if(!to){NET.toursMsg=fix?"Type the name as it should be spelt.":"Type the name of the player who replaces them.";render();return}
+      if(!to){NET.editMsg={text:fix?"Type the name as it should be spelt.":"Type the name of the player who replaces them.",ok:false};render();return}
       const reg=findIn(NET.players||[],to);
       e.target.disabled=true;replaceAction(id,c.name,reg?reg.name:to,fix);return;
     }
     if(e.target.closest("[data-addgo]")){
       const nm=card.querySelector("[data-addp]").value.replace(/\s+/g," ").trim();
-      if(!nm){NET.toursMsg="Type the new player's name.";render();return}
+      if(!nm){NET.editMsg={text:"Type the new player's name.",ok:false};render();return}
       const reg=findIn(NET.players||[],nm);
       e.target.disabled=true;addAction(id,reg?reg.name:nm);return;
     }
-    if(e.target.closest("[data-fixgo]")){e.target.disabled=true;fixAction(id,e.target.closest("form"));return}
+    const fg=e.target.closest("[data-fixgo]");if(fg){fg.disabled=true;fixAction(id,fg.closest("li"),fg.dataset.fixgo);return}
     if(yes){tourAction(id,yes.dataset.yes,yes);return}
-    if(act){NET.toursMsg="";if(act.dataset.act==="edit")startEdit(id);else{NET.tourAct={id,kind:act.dataset.act};render()}}
+    if(act){NET.toursMsg="";if(act.dataset.act==="edit")startEdit(id);else{const back=NET.tourAct&&NET.tourAct.kind==="edit"?NET.tourAct.data:null;NET.tourAct={id,kind:act.dataset.act,back};render()}}
   });
   // Picking a match to correct shows its two players as the possible winners
   $("toursList").addEventListener("change",e=>{
-    if(e.target.matches("[data-fixm]")){NET.fixSel=e.target.value;render()}
-    if(e.target.matches("[data-chg]")){NET.chg={name:e.target.value};render()}
+    const card=e.target.closest("[data-tour]");if(!card)return;
+    if(e.target.matches("[data-first]")){e.target.disabled=true;tableAction(card.dataset.tour,"first",0,+e.target.value);return}
+    if(e.target.matches("[data-tname]")){const k=+e.target.dataset.tname, v=e.target.value.replace(/\s+/g," ").trim(), d=NET.tourAct&&NET.tourAct.data;if(d&&v!==((d.tour.names||{})[k]||""))tableAction(card.dataset.tour,"name",k,v)}
   });
-  $("toursList").addEventListener("input",e=>{if(e.target.matches("[data-repl]")&&NET.chg)NET.chg.to=e.target.value});
+  // Typing: keep what's typed (the list redraws), and show what Replace or Add will do
+  $("toursList").addEventListener("input",e=>{
+    if(e.target.matches("[data-repl]")&&NET.chg){
+      NET.chg.to=e.target.value;const h=e.target.closest(".ppanel").querySelector(".hint"), to=e.target.value.trim(), from=NET.chg.name;
+      if(h)h.textContent=to?`${to} will play ${from}'s matches still to come. Results so far stay under ${from}.`:"Replace: someone else plays from now on. Fix spelling: same person, name corrected everywhere.";
+    }
+    if(e.target.matches("[data-addp]")){const had=!!NET.addName;NET.addName=e.target.value;if(had!==!!e.target.value)keepFocus(e.target)}
+  });
   $("toursList").addEventListener("submit",e=>{const f=e.target.closest("form[data-edit]");if(f){e.preventDefault();saveEdit(f)}});
   $("wipeBtn").addEventListener("click",()=>{$("wipeConfirm").hidden=false;$("wipeInput").value="";render();$("wipeInput").focus()});
   $("wipeInput").addEventListener("input",()=>{$("wipeYes").disabled=$("wipeInput").value.trim()!=="DELETE"});
@@ -1805,7 +1833,7 @@ if(NET.on){
   });
   $("printTables").addEventListener("input",()=>{const n=Math.round(+$("printTables").value);if(NET.print&&NET.print.venue&&n>=1&&n<=MAX_TABLES){NET.print.n=NET.printN=n;render()}});
   $("printGo").addEventListener("click",()=>window.print());
-  $("liveEdit").addEventListener("click",()=>{const id=S.live&&S.live.id;if(!id)return;openTours(true);NET.toursFromLive=true;startEdit(id)});
+  $("liveEdit").addEventListener("click",()=>{const id=S.live&&S.live.id;if(!id)return;openTours(true);NET.toursFromLive=true;startEdit(id,"players")});
   $("liveEndNo").addEventListener("click",()=>{$("liveEndConfirm").hidden=true});
   $("liveEndYes").addEventListener("click",()=>{$("liveEndConfirm").hidden=true;endLive()});
   $("tableCards").addEventListener("click",e=>{

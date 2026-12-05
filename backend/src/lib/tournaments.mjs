@@ -217,11 +217,12 @@ function drawOrder(item, tour) {
   if (tour.quali) return tour.quali.draw.slice();
   return tour.rounds[0].flatMap(m => [m.a, m.b]).filter(Boolean);
 }
-// A player's name, everywhere it appears in the bracket
+// Fix the spelling of a player's name, everywhere it appears (results so far included)
 function renameIn(tour, from, to) {
   const swap = v => (v === from ? to : v);
   for (const { m } of Toads.allMatches(tour)) {
     m.a = swap(m.a); m.b = swap(m.b); m.winner = swap(m.winner);
+    if (m.as) m.as = Object.fromEntries(Object.entries(m.as).map(([k, v]) => [swap(k), swap(v)]));
     if (m.game) {
       m.game.gp = m.game.gp.map(swap);
       for (const h of m.game.hist) h.who = swap(h.who);
@@ -230,6 +231,7 @@ function renameIn(tour, from, to) {
   }
   if (tour.quali) tour.quali.draw = tour.quali.draw.map(swap);
   if (tour.out) tour.out = tour.out.map(swap);
+  if (tour.subs) tour.subs = Object.fromEntries(Object.entries(tour.subs).map(([k, v]) => [swap(k), swap(v)]));
   tour.champion = swap(tour.champion);
 }
 const listKey = item => ({ PK: "TOURNS", SK: `T#${item.created}#${item.id}` });
@@ -238,8 +240,8 @@ const putList = (db, table, item) =>
 
 // Organiser: change the name, venue or number of tables, correct a player's name, name the tables,
 // or take one table out (only while no game has started on its match) and put it back.
-// input {name?, venue?, tables?, first? (pub number of its first table), rename?: {from, to}, tableNames?: {n: name}, removeTable?: n, restoreTable?: n,
-//        withdraw?: name, addPlayer?: name (a late player joins), setResult?: {ri, mi, winner, wa, wb}}
+// input {name?, venue?, tables?, first? (pub number of its first table), rename?: {from, to} (to replaces from for the matches to come), fixName?: {from, to} (spelling, everywhere), tableNames?: {n: name}, removeTable?: n, restoreTable?: n,
+//        withdraw?: name (a player leaves), addPlayer?: name (a late player joins), setResult?: {ri, mi, winner, wa, wb}}
 export async function editTournament(db, table, id, input) {
   const b = input || {};
   const name = b.name === undefined ? undefined : cleanName(b.name, 40);
@@ -259,6 +261,12 @@ export async function editTournament(db, table, id, input) {
       tableNames[+k] = nm;
     }
   }
+  let fix = null;
+  if (b.fixName) {
+    const to = cleanName(b.fixName.to, 24);
+    if (typeof b.fixName.from !== "string" || !to) return { status: 400, body: { error: "the name must be 1 to 24 characters, without < or >" } };
+    fix = { from: b.fixName.from, to };
+  }
   let rename = null;
   if (b.rename) {
     const to = cleanName(b.rename.to, 24);
@@ -271,24 +279,18 @@ export async function editTournament(db, table, id, input) {
     if (!add) return { status: 400, body: { error: "the new player's name must be 1 to 24 characters, without < or >" } };
   }
   const r = await mutate(db, table, id, (item, tour) => {
+    // Fix the spelling of a name, everywhere (not a replacement)
+    if (fix && fix.from !== fix.to) {
+      const all = Toads.everyone(tour);
+      if (!all.includes(fix.from)) return { reply: { status: 404, body: { error: `${fix.from} isn't in this tournament` } } };
+      if (all.some(n => n !== fix.from && nameKey(n) === nameKey(fix.to))) return { reply: { status: 409, body: { error: `${fix.to} is already in this tournament` } } };
+      renameIn(tour, fix.from, fix.to);
+      item.players = drawOrder(item, tour).map(n => (n === fix.from ? fix.to : n));
+    }
+    // Replace a player: the new one takes over the matches still to play; results so far keep the old name
     if (rename && rename.from !== rename.to) {
-      const names = drawOrder(item, tour);
-      if (!names.includes(rename.from)) return { reply: { status: 404, body: { error: `${rename.from} isn't in this tournament` } } };
-      if ((tour.out || []).includes(rename.from)) return { reply: { status: 409, body: { error: `${rename.from} has been removed from this tournament` } } };
-      let players = names;
-      const was = names.find(n => n !== rename.from && nameKey(n) === nameKey(rename.to));
-      if (was) {
-        // A player who was removed or knocked out comes back in someone else's place: their old results
-        // stay under "<name> (out)", so the name is only in play once
-        if (!Toads.outPlayers(tour).includes(was)) return { reply: { status: 409, body: { error: `${rename.to} is already in this tournament` } } };
-        let old = `${was.slice(0, 18)} (out)`;
-        for (let i = 2; names.some(n => nameKey(n) === nameKey(old)); i++) old = `${was.slice(0, 16)} (out ${i})`;
-        renameIn(tour, was, old);
-        players = names.map(n => (n === was ? old : n));
-        rename.to = was;
-      }
-      renameIn(tour, rename.from, rename.to);
-      item.players = players.map(n => (n === rename.from ? rename.to : n));
+      const r = Toads.replace(tour, rename.from, rename.to);
+      if (r.error) return { reply: { status: r.missing ? 404 : 409, body: { error: r.error } } };
     }
     if (b.first !== undefined) { if (b.first > 1) tour.first = b.first; else delete tour.first; }
     if (b.tables !== undefined && b.tables !== tour.tables) {
@@ -330,7 +332,7 @@ export async function editTournament(db, table, id, input) {
       const shut = closed(item);
       if (shut) return shut;
       const names = drawOrder(item, tour);
-      if (names.some(n => nameKey(n) === nameKey(add))) return { reply: { status: 409, body: { error: `${add} is already in this tournament` } } };
+      if (Toads.everyone(tour).some(n => nameKey(n) === nameKey(add))) return { reply: { status: 409, body: { error: `${add} is already in this tournament` } } };
       if (names.length >= MAX_PLAYERS) return { reply: { status: 409, body: { error: `a tournament has at most ${MAX_PLAYERS} players` } } };
       const r = Toads.addPlayer(tour, add);
       if (r.error) return { reply: { status: 409, body: { error: r.error } } };
@@ -358,7 +360,8 @@ export async function editTournament(db, table, id, input) {
 export async function restartTournament(db, table, id, input) {
   const keepGames = !!(input || {}).keepGames;
   const r = await mutate(db, table, id, (item, tour) => {
-    const fresh = Toads.buildTour(drawOrder(item, tour), tour.tables, tour.format === "byes" ? "byes" : "quali", undefined, tour.quali ? tour.quali.per || 2 : 2);
+    // Replacements play under their own names from the new draw
+    const fresh = Toads.buildTour(drawOrder(item, tour).map(p => (tour.subs && tour.subs[p]) || p), tour.tables, tour.format === "byes" ? "byes" : "quali", undefined, tour.quali ? tour.quali.per || 2 : 2);
     if (tour.names) fresh.names = tour.names;
     if (tour.off) fresh.off = tour.off.filter(k => k < fresh.tables);
     Toads.settle(fresh); Toads.assignTables(fresh);

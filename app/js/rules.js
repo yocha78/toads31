@@ -116,61 +116,125 @@ function buildTour(names,tables,format,rand=Math.random,per=2){
 // then the result between the two if they played each other, then draw order.
 function standings(tour){
   const q=tour.quali;if(!q)return[];
-  const row=Object.fromEntries(q.draw.map((p,i)=>[p,{name:p,idx:i,pl:0,w:0,gw:0,gl:0,pts:0,toads:0}]));
+  // One row per place in the draw: a replacement carries on the results of the player they replaced
+  const row=Object.fromEntries(q.draw.map((p,i)=>{const name=holder(tour,p);return [p,{name,place:p,label:name===p?name:`${name} (${p} replacement)`,idx:i,pl:0,w:0,gw:0,gl:0,pts:0,toads:0}]}));
   for(const m of q.matches){
-    for(const g of m.games||[])for(const [p,v] of Object.entries(g)){if(row[p]){row[p].pts+=v.pts;row[p].toads+=v.toads}}
+    for(const g of m.games||[])for(const [p,v] of Object.entries(g)){const r=row[placeOf(m,p)];if(r){r.pts+=v.pts;r.toads+=v.toads}}
     if(!m.winner)continue;
-    const A=row[m.a],B=row[m.b];
+    const A=row[placeOf(m,m.a)],B=row[placeOf(m,m.b)];
+    if(!A||!B)continue;
     A.pl++;B.pl++;A.gw+=m.wa;A.gl+=m.wb;B.gw+=m.wb;B.gl+=m.wa;
-    row[m.winner].w++;
+    row[placeOf(m,m.winner)].w++;
   }
   const avg=r=>r.toads?r.pts/r.toads:0, out=new Set(tour.out||[]);
-  for(const r of Object.values(row))r.out=out.has(r.name);
-  const h2h=(x,y)=>{const m=q.matches.find(m=>m.winner&&((m.a===x.name&&m.b===y.name)||(m.a===y.name&&m.b===x.name)));return m?(m.winner===x.name?-1:1):0};
+  for(const r of Object.values(row))r.out=out.has(r.place);
+  const h2h=(x,y)=>{const m=q.matches.find(m=>m.winner&&[placeOf(m,m.a),placeOf(m,m.b)].sort().join("\n")===[x.place,y.place].sort().join("\n"));return m?(placeOf(m,m.winner)===x.place?-1:1):0};
   // A player who withdrew drops to the bottom and can't go through
   return Object.values(row).sort((x,y)=>x.out-y.out||y.w-x.w||(y.gw-y.gl)-(x.gw-x.gl)||avg(y)-avg(x)||h2h(x,y)||x.idx-y.idx)
     .map(r=>({...r,avg:avg(r)}));
 }
 const qualiDone=tour=>{const q=tour.quali;return !q||q.matches.every(m=>m.winner)};
 
-// Fill the knockout with qualifiers (once qualifying is complete) and with winners as they come in
+// Fill the knockout with qualifiers (once qualifying is complete) and with winners as they come in.
+// A match that has started (or been decided other than by walkover) keeps its players, so it shows who really played.
 function settle(tour){
   const R=tour.rounds, q=tour.quali;
   if(q)walkovers(tour,q.matches);
   if(q){
     const done=qualiDone(tour), st=done?standings(tour):null, seeds=seedOrder(q.K);
-    R[0].forEach((m,j)=>{m.a=done?st[seeds[2*j]-1].name:null;m.b=done?st[seeds[2*j+1]-1].name:null});
+    R[0].forEach((m,j)=>seat(tour,m,done?st[seeds[2*j]-1].place:null,done?st[seeds[2*j+1]-1].place:null));
   }
   walkovers(tour,R[0]);
+  const won=m=>m.winner?placeOf(m,m.winner):null;
   for(let r=1;r<R.length;r++){
     R[r].forEach((m,j)=>{
-      m.a=R[r-1][2*j].winner||null;
-      if(m.bye){m.b=null;m.winner=m.a}else m.b=R[r-1][2*j+1].winner||null;
+      if(m.bye){seat(tour,m,won(R[r-1][2*j]),null);m.winner=m.a}
+      else seat(tour,m,won(R[r-1][2*j]),won(R[r-1][2*j+1]));
     });
     walkovers(tour,R[r]);
   }
   tour.champion=R[R.length-1][0].winner||null;
 }
-// A player who withdrew (tour.out) gives their opponent the match as a walkover (wo), once both are known
+// Put the players now holding places pa and pb (draw names) on match m, unless it has started
+const started=m=>!!(m.game||(m.winner&&!m.wo&&!m.bye));
+function seat(tour,m,pa,pb){
+  if(started(m))return;
+  const a=pa?holder(tour,pa):null, b=pb?holder(tour,pb):null, as={};
+  if(a&&a!==pa)as[a]=pa;
+  if(b&&b!==pb)as[b]=pb;
+  m.a=a;m.b=b;
+  if(Object.keys(as).length)m.as=as;else delete m.as;
+}
+// A player who withdrew (tour.out, by place) gives their opponent the match as a walkover (wo), once both are known
 function walkovers(tour,ms){
   const out=tour.out||[];if(!out.length)return;
   for(const m of ms){
     if(m.bye||!m.a||!m.b)continue;
-    const oa=out.includes(m.a), ob=out.includes(m.b);
-    if(m.wo&&!oa&&!ob){m.wo=false;m.winner=null}
+    const oa=out.includes(placeOf(m,m.a)), ob=out.includes(placeOf(m,m.b));
+    if(m.wo){m.wo=false;m.winner=null}
     if(m.winner||!(oa||ob))continue;
     m.game=null;m.winner=oa&&!ob?m.b:m.a;m.wo=true;
   }
 }
+// Replacements: a place in the draw keeps the name it started under; tour.subs maps it to the player
+// holding it now. A match played by a replacement lists them in m.as {name: place}, so matches already
+// played keep the name of whoever really played them.
+const placeOf=(m,name)=>(m&&m.as&&m.as[name])||name;
+const holder=(tour,place)=>(tour.subs&&tour.subs[place])||place;
+// How a name shows on the board for match m: "B (A replacement)" when B plays in A's place
+const label=(m,name)=>name&&m&&m.as&&m.as[name]?`${name} (${m.as[name]} replacement)`:name;
+const places=tour=>tour.quali?tour.quali.draw.slice():tour.rounds[0].flatMap(m=>[m.as&&m.as[m.a]||m.a,m.b&&(m.as&&m.as[m.b]||m.b)]).filter(Boolean);
+// Everyone in the tournament now: {place, name (who holds it), out (withdrew), label}
+const lineup=tour=>places(tour).map(p=>{const name=holder(tour,p);return {place:p,name,out:(tour.out||[]).includes(p),label:name===p?name:`${name} (${p} replacement)`}});
+// Every name that has been in the tournament (places, replacements, and anyone who played a match)
+function everyone(tour){
+  const s=new Set(places(tour));
+  for(const v of Object.values(tour.subs||{}))s.add(v);
+  for(const {m} of allMatches(tour)){if(m.a)s.add(m.a);if(m.b)s.add(m.b)}
+  return [...s];
+}
 // Organiser: a player leaves early. Their matches still to play become walkovers; a game of theirs in
 // progress is dropped. → {ok} | {error}
 function withdraw(tour,name){
-  const names=tour.quali?tour.quali.draw:tour.rounds[0].flatMap(m=>[m.a,m.b]).filter(Boolean);
-  if(!names.includes(name))return {error:`${name} isn't in this tournament`};
-  if((tour.out||[]).includes(name))return {error:`${name} has already withdrawn`};
-  tour.out=[...(tour.out||[]),name];
+  const me=lineup(tour).find(x=>x.name===name);
+  if(!me)return {error:`${name} isn't in this tournament`};
+  if(me.out)return {error:`${name} has already withdrawn`};
+  tour.out=[...(tour.out||[]),me.place];
   settle(tour);freeTables(tour);assignTables(tour);
   return {ok:true};
+}
+// Organiser: player `to` takes over from `from` for the matches still to play. Matches already played keep
+// from's name; from now on `to` shows as "to (place replacement)". `to` can be someone new or someone no longer
+// playing (removed, beaten in the knockout, or replaced earlier), not someone still playing. → {ok} | {error}
+function replace(tour,from,to){
+  const me=lineup(tour).find(x=>x.name===from);
+  if(!me)return {error:`${from} isn't in this tournament`,missing:true};
+  if(me.out)return {error:`${from} has been removed from this tournament`};
+  if(from===to)return {ok:true};
+  const key=s=>String(s).toLowerCase();
+  if(activeNames(tour).some(n=>n!==from&&key(n)===key(to)))return {error:`${to} is already playing in this tournament`};
+  const old=everyone(tour).find(n=>key(n)===key(to));if(old)to=old;
+  if(allMatches(tour).some(({m})=>m.game&&!m.game.done&&!m.winner&&[m.a,m.b].some(n=>n===from&&placeOf(m,n)===me.place)))
+    return {error:`${from} has a game going: finish it first`};
+  tour.subs={...(tour.subs||{})};
+  if(to===me.place)delete tour.subs[me.place];else tour.subs[me.place]=to;
+  if(!Object.keys(tour.subs).length)delete tour.subs;
+  for(const {m} of allMatches(tour)){
+    if(m.winner||m.game&&!m.game.done)continue;
+    for(const side of ["a","b"]){
+      if(m[side]!==from||placeOf(m,from)!==me.place)continue;
+      m[side]=to;const as={...(m.as||{})};delete as[from];if(to!==me.place)as[to]=me.place;
+      if(Object.keys(as).length)m.as=as;else delete m.as;
+    }
+  }
+  settle(tour);freeTables(tour);assignTables(tour);
+  return {ok:true,to};
+}
+// Names still in play: holders of places that haven't withdrawn or been beaten in the knockout
+function activeNames(tour){
+  const beaten=new Set();
+  for(const r of tour.rounds)for(const m of r)if(m.winner&&!m.bye&&m.a&&m.b)beaten.add(placeOf(m,m.winner===m.a?m.b:m.a));
+  return lineup(tour).filter(x=>!x.out&&!beaten.has(x.place)).map(x=>x.name);
 }
 // Organiser: a late player joins a tournament that has started. → {ok, extra:[names]} | {error}
 // Qualifying: matches already played, under way or called to a table stay as they are (and keep their place in
@@ -180,7 +244,7 @@ function withdraw(tour,name){
 // The knockout size follows the new number of players (e.g. 7 → 8 players: all 8 go through).
 // Knockout: the newcomer takes a round-1 bye whose next match hasn't started; with none left, they can't join.
 function addPlayer(tour,name){
-  const q=tour.quali, names=q?q.draw:tour.rounds[0].flatMap(m=>[m.a,m.b]).filter(Boolean);
+  const q=tour.quali, names=everyone(tour);
   const key=s=>String(s).toLowerCase();
   if(names.some(n=>key(n)===key(name)))return {error:`${name} is already in this tournament`};
   if(q&&!qualiDone(tour))return addToQuali(tour,name);
@@ -198,16 +262,20 @@ function addToQuali(tour,name){
   const met=new Set(), split=[];
   for(const m of q.matches){
     if(split.length*2>=per)break;
-    if(!waiting(m)||out.includes(m.a)||out.includes(m.b)||met.has(m.a)||met.has(m.b))continue;
+    if(!waiting(m)||out.includes(placeOf(m,m.a))||out.includes(placeOf(m,m.b))||met.has(m.a)||met.has(m.b))continue;
     split.push(m);met.add(m.a);met.add(m.b);
   }
   const extra=[];
-  for(const m of split){q.matches.push({...mk(name,m.b),games:[]});m.b=name}
+  for(const m of split){
+    const nm={...mk(name,m.b),games:[]}, pb=placeOf(m,m.b);
+    if(pb!==m.b){nm.as={[m.b]:pb};delete m.as[m.b];if(!Object.keys(m.as).length)delete m.as}
+    q.matches.push(nm);m.b=name;
+  }
   // Still short (odd number per player, or qualifying nearly over): play those with the fewest matches, met least
   const count=p=>q.matches.filter(m=>m.a===p||m.b===p).length;
   let need=per-split.length*2;
-  const pool=q.draw.filter(p=>!out.includes(p)&&!met.has(p)).sort((x,y)=>count(x)-count(y));
-  while(need>0&&pool.length){const p=pool.shift();q.matches.push({...mk(name,p),games:[]});extra.push(p);need--}
+  const pool=q.draw.filter(p=>!out.includes(p)&&!met.has(holder(tour,p))).sort((x,y)=>count(holder(tour,x))-count(holder(tour,y)));
+  while(need>0&&pool.length){const p=pool.shift(), h=holder(tour,p), nm={...mk(name,h),games:[]};if(h!==p)nm.as={[h]:p};q.matches.push(nm);extra.push(h);need--}
   q.draw.push(name);tour.n++;
   const K=knockSize(tour.n);
   if(K!==q.K){
@@ -219,13 +287,8 @@ function addToQuali(tour,name){
   settle(tour);assignTables(tour);
   return {ok:true,extra};
 }
-// Players no longer playing: removed by the organiser (tour.out) or beaten in the knockout.
-// The organiser can bring one back in place of someone else (Change a player → Replace).
-function outPlayers(tour){
-  const gone=new Set(tour.out||[]);
-  for(const r of tour.rounds)for(const m of r)if(m.winner&&!m.bye&&m.a&&m.b)gone.add(m.winner===m.a?m.b:m.a);
-  return [...gone];
-}
+// Names no longer playing (removed, beaten in the knockout, or replaced): one can come back in someone's place
+function outPlayers(tour){const on=new Set(activeNames(tour));return everyone(tour).filter(n=>!on.has(n))}
 // Organiser: set or correct a match result {ri, mi, winner, wa, wb} when scoring went wrong.
 // Not while a game is being played on it, nor once a game has started on the back of its result.
 function setResult(tour,r){
@@ -374,6 +437,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,addPlayer,outPlayers,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

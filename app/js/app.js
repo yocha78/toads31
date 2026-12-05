@@ -332,7 +332,10 @@ function matchPlan(t){
     <span><b>${total}</b> matches in total (${total*2} to ${total*3} games) · about <b>${Number.isInteger(per)?per:`${Math.floor(per)}–${Math.ceil(per)}`}</b> per table with ${t.tables} table${t.tables===1?"":"s"}${t.played!=null?` · <b>${t.played}</b> played, ${total-t.played} to go`:""}</span></div>`;
 }
 // Every player in a tournament, in draw order
-const drawNames=t=>t.quali?t.quali.draw.slice():t.rounds[0].flatMap(m=>[m.a,m.b]).filter(Boolean);
+// Who is in the tournament now (a replacement instead of the player they replaced)
+const drawNames=t=>Toads.lineup(t).map(x=>x.name);
+// A name as the board shows it in match m: "B (A replacement)" when B plays in A's place
+const LB=(m,n)=>esc(Toads.label(m,n));
 function tourDone(msg,ok){NET.toursMsg=msg;NET.tourAct=ok?null:NET.tourAct;loadTours();render()}
 const failMsg=(r,what)=>r.offline?"No signal. Try again in a moment.":r.expired?"Your organiser login has run out. Log in again in the Menu.":`Can't ${what}: ${(r.data&&r.data.error)||r.error||r.status}.`;
 async function tourAction(id,kind,el){
@@ -524,7 +527,7 @@ function renderTV(){
   T.openTable=openNow;
   $("tvNow").innerHTML=on.map(({m,ri})=>{
     const g=m.game&&!m.game.done?m.game:null, k=m.table, claimed=T.claims&&T.claims[k];
-    const side=(name,w)=>{const i=g?g.gp.indexOf(name):-1;return `<div class="tvp${g&&g.cur===i?" up":""}"><span>${esc(name)}</span><i>${w}</i><b>${g?ringIf(g.rem[i]):""}</b></div>`};
+    const side=(name,w)=>{const i=g?g.gp.indexOf(name):-1;return `<div class="tvp${g&&g.cur===i?" up":""}"><span>${LB(m,name)}</span><i>${w}</i><b>${g?ringIf(g.rem[i]):""}</b></div>`};
     const open=g&&k===T.openTable;
     return `<div class="tvtable${g?" playing":""}${open?" open":""}"><div class="tvtn"><span>${TN(k)}</span><span>${roundName(ri)} · game ${gameNo(m)}</span></div>
       ${side(m.a,m.wa)}${side(m.b,m.wb)}
@@ -533,7 +536,7 @@ function renderTV(){
   // Coming up: matches still to be played that have no table yet, earliest round first
   const waiting=list.filter(({m})=>!m.winner&&!m.bye&&m.table==null&&m.a&&m.b), next=waiting.slice(0,6);
   $("tvNextHead").hidden=!next.length;
-  $("tvNext").innerHTML=next.map(({m,ri})=>`<li><span>${esc(m.a)} v ${esc(m.b)}</span><i>${roundName(ri)}</i></li>`).join("")+(waiting.length>6?`<li><i>and ${waiting.length-6} more</i></li>`:"");
+  $("tvNext").innerHTML=next.map(({m,ri})=>`<li><span>${LB(m,m.a)} v ${LB(m,m.b)}</span><i>${roundName(ri)}</i></li>`).join("")+(waiting.length>6?`<li><i>and ${waiting.length-6} more</i></li>`:"");
   $("tvChamp").innerHTML=t.champion?`<div class="tvchamp">${TOAD}<div><span>Champion</span><b>${esc(t.champion)}</b></div></div>`:"";
   // While qualifying is on, its table fills the board; the knockout appears once it is complete,
   // and a small button switches back to the final qualifying table (T.showQuali)
@@ -550,7 +553,7 @@ function tvCallOut(on){
   const fresh=T.tables?on.filter(({m})=>!m.game&&T.tables[m.table]!==now[m.table]):[];
   T.tables=now;
   if(!fresh.length)return;
-  $("tvCall").innerHTML=fresh.map(({m,ri})=>`<p><b>${esc(m.a)} v ${esc(m.b)}</b> → ${TN(m.table)}<span>${roundName(ri)}</span></p>`).join("");
+  $("tvCall").innerHTML=fresh.map(({m,ri})=>`<p><b>${LB(m,m.a)} v ${LB(m,m.b)}</b> → ${TN(m.table)}<span>${roundName(ri)}</span></p>`).join("");
   $("tvCall").hidden=false;
   clearTimeout(T.callTimer);T.callTimer=setTimeout(()=>{$("tvCall").hidden=true},12000);
 }
@@ -564,7 +567,7 @@ function tvCallTable(k){
   const hit=all().find(({m})=>m.table===k&&!m.winner&&!(m.game&&!m.game.done));if(!hit)return;
   const {m,ri}=hit, line=`${m.a} and ${m.b} are called to ${tname(k)}`;
   T.calling=k;render();
-  $("tvCall").innerHTML=`<p><b>${esc(m.a)} and ${esc(m.b)}</b> → ${TN(k)}<span>${roundName(ri)} · please come to your table</span></p>`;
+  $("tvCall").innerHTML=`<p><b>${LB(m,m.a)} and ${LB(m,m.b)}</b> → ${TN(k)}<span>${roundName(ri)} · please come to your table</span></p>`;
   $("tvCall").hidden=false;clearTimeout(T.callTimer);
   let over=false;
   const finish=()=>{if(over)return;over=true;setTimeout(()=>{if(TV===T){T.calling=null;$("tvCall").hidden=true;render()}},800)};
@@ -681,18 +684,18 @@ function tableRows(tour){
 // place, results so far and all), or remove them (their matches to come are walkovers, so in the knockout
 // their opponent goes through)
 function playerRows(t){
-  const out=t.out||[], names=drawNames(t), left=names.filter(n=>!out.includes(n)), cp=NET.chg||{}, sel=left.includes(cp.name)?cp.name:"";
-  const back=Toads.outPlayers(t).filter(n=>!/ \(out( \d+)?\)$/.test(n)).sort((a,b)=>a.localeCompare(b));
+  const up=Toads.lineup(t), names=Toads.everyone(t), left=up.filter(x=>!x.out).map(x=>x.name), cp=NET.chg||{}, sel=left.includes(cp.name)?cp.name:"";
+  const back=Toads.outPlayers(t).sort((a,b)=>a.localeCompare(b));
   const reg=(NET.players||[]).map(p=>p.name).filter(n=>!names.some(x=>nameKey(x)===nameKey(n))).sort((a,b)=>a.localeCompare(b));
   return `<div class="tedit chgp"><span>Change a player</span>
-    <select data-chg><option value="">Player…</option>${left.map(n=>`<option${n===sel?" selected":""}>${esc(n)}</option>`).join("")}</select>
-    ${sel?`<span class="row"><input type="text" data-repl list="replOptions" maxlength="24" placeholder="Replace with…" autocomplete="off" value="${esc(cp.to||"")}"><button type="button" class="primary" data-replgo>Replace</button></span>
+    <select data-chg><option value="">Player…</option>${up.filter(x=>!x.out).map(x=>`<option value="${esc(x.name)}"${x.name===sel?" selected":""}>${esc(x.label)}</option>`).join("")}</select>
+    ${sel?`<span class="row"><input type="text" data-repl list="replOptions" maxlength="24" placeholder="Replace with…" autocomplete="off" value="${esc(cp.to||"")}"><button type="button" class="primary" data-replgo>Replace</button><button type="button" data-fixgo2>Fix spelling</button></span>
     <datalist id="replOptions">${back.filter(n=>n!==sel).map(n=>`<option value="${esc(n)}">already out</option>`).join("")}${reg.map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist>
-    <span class="hint">The new player takes ${esc(sel)}'s place: matches still to play, and results so far.${back.some(n=>n!==sel)?` A player who is already out can come back this way (${back.filter(n=>n!==sel).map(esc).join(", ")}); their earlier results stay under "name (out)".`:""}</span>
+    <span class="hint">Replace: the new player plays ${esc(sel)}'s matches still to come and shows as "name (replacement)"; results so far keep ${esc(sel)}'s name.${back.some(n=>n!==sel)?` Someone already out can come back this way (${back.filter(n=>n!==sel).map(esc).join(", ")}).`:""} Fix spelling corrects the name everywhere instead.</span>
     <span class="row"><button type="button" class="danger${cp.armed?" armed":""}" data-wdgo>${cp.armed?`Yes, remove ${esc(sel)}`:`Remove ${esc(sel)} without a replacement`}</button>${cp.armed?`<button type="button" data-wdno>Keep ${esc(sel)}</button>`:""}</span>
     <span class="hint">${cp.armed?"Their matches still to play are given to their opponents, who go through. This can't be undone.":"Their matches still to play become walkovers: in the knockout their opponent goes through to the next round."}</span>`
     :`<span class="hint">Pick a player to replace them with someone else, or to remove them.</span>`}
-    ${out.length?`<span class="hint">Removed: ${out.map(esc).join(", ")}.</span>`:""}</div>
+    ${up.some(x=>x.out)?`<span class="hint">Removed: ${up.filter(x=>x.out).map(x=>esc(x.label)).join(", ")}.</span>`:""}</div>
     ${addRows(t,reg)}`;
 }
 // Edit form: a late player joins. Qualifying: the matches still waiting are reshuffled to include them.
@@ -733,10 +736,10 @@ async function addAction(id,name){
   if(r.status===200&&S.live&&S.live.id===id)liveFetch(true);
   loadTours();await startEdit(id);
 }
-async function replaceAction(id,from,to){
-  const r=await ToadsApi.tour("PATCH","/"+id,{rename:{from,to}},"required");
+async function replaceAction(id,from,to,fix){
+  const r=await ToadsApi.tour("PATCH","/"+id,fix?{fixName:{from,to}}:{rename:{from,to}},"required");
   if(r.status===200)NET.chg=null;
-  NET.toursMsg=r.status===200?`${to} now plays in place of ${from}.`:failMsg(r,"replace them");
+  NET.toursMsg=r.status===200?(fix?`${from} is now spelt ${to}.`:`${to} now plays in place of ${from}. Results so far stay under ${from}'s name.`):failMsg(r,fix?"change the name":"replace them");
   if(r.status===200&&S.live&&S.live.id===id)liveFetch(true);
   loadTours();await startEdit(id);
 }
@@ -1025,7 +1028,7 @@ function myNext(t,me){
     return {html:`Next: v ${vs(nextUp.m)} (${roundName(nextUp.ri)}). Waiting for a table${ahead>0?`, ${ahead} match${ahead===1?"":"es"} before yours`:": you're next"}.`};
   }
   if(t.champion===me)return {html:`You're the champion! ${TOAD}`};
-  if((t.out||[]).includes(me))return {html:"You've withdrawn from this tournament."};
+  if(Toads.lineup(t).some(x=>x.name===me&&x.out))return {html:"You've withdrawn from this tournament."};
   if(mine.length)return {html:"Waiting for your next opponent's match to finish."};
   if(t.rounds.some(r=>r.some(m=>m.winner&&!m.bye&&(m.a===me||m.b===me)&&m.winner!==me)))return {html:"You're out. Thanks for playing!"};
   if(t.quali&&!qualiDone())return {html:"Your qualifying matches are done. Waiting for the others to finish."};
@@ -1156,7 +1159,7 @@ function renderHub(){
     }
     const {m,ri,mi}=x, g=m.game&&!m.game.done?m.game:null;
     cards+=`<div class="tcard${ME()&&(m.a===ME()||m.b===ME())?" me":""}"><div class="tn"><span>${TN(k)}</span><span class="pill${g?"":" idle"}">${g?"Playing":"Ready"}</span></div>
-      <div class="tw">${esc(m.a)} v ${esc(m.b)}</div>
+      <div class="tw">${LB(m,m.a)} v ${LB(m,m.b)}</div>
       <div class="ti">${roundName(ri)} · Game ${gameNo(m)}${gameNo(m)>1?` · ${m.wa}–${m.wb}`:""}</div>
       ${g?`<div class="live">${g.gp.map((p,i)=>`${esc(p)} ${g.rem[i]}`).join(" · ")} left</div>`:""}
       ${lc?lc.main+lc.extra:`<button class="${g?"":"primary"}" data-ri="${ri}" data-mi="${mi}">${g?"Continue":`Start game ${gameNo(m)}`}</button>`}</div>`;
@@ -1181,7 +1184,7 @@ function renderHub(){
   $("nextSummary").textContent=`${wait.length} match${wait.length===1?"":"es"} · table pending`;
   $("nextList").innerHTML=wait.map(({m,ri})=>{
     const still=[m.a,m.b].filter(x=>playingNow.has(x));
-    return `<li><span class="nm">${esc(m.a)} v ${esc(m.b)}</span><span class="nr">${roundName(ri)}</span><span class="pill idle">${still.length?`Waiting for ${still.map(esc).join(" & ")}`:"Table pending"}</span></li>`;
+    return `<li><span class="nm">${LB(m,m.a)} v ${LB(m,m.b)}</span><span class="nr">${roundName(ri)}</span><span class="pill idle">${still.length?`Waiting for ${still.map(esc).join(" & ")}`:"Table pending"}</span></li>`;
   }).join("");
   $("bracket").innerHTML=bracketHTML();
   $("qualiWrap").hidden=!t.quali||only!=null;
@@ -1194,7 +1197,7 @@ function qualiHTML(tv){
   const played=q.matches.filter(m=>m.winner).length;
   // Underline what put a player below the one above when they won as many matches
   const dec=i=>{if(!i)return"";const a=st[i-1],b=st[i];if(a.w!==b.w||!b.pl)return"";return a.gw-a.gl!==b.gw-b.gl?"gd":a.avg!==b.avg?"avg":""};
-  const row=(r,i)=>{const d=dec(i);return `<tr class="${i<q.K?"in":""}${i===q.K-1?" cut":""}${!tv&&r.name===ME()?" me":""}"><td>${i+1}</td><td class="nm">${esc(r.name)}${r.out?` <span class="wd">withdrew</span>`:""}</td><td>${r.pl}</td><td>${r.w}</td><td${d==="gd"?' class="dec"':""}>${r.gw-r.gl>0?"+":""}${r.gw-r.gl}</td><td${d==="avg"?' class="dec"':""}>${r.toads?r.avg.toFixed(2):"–"}</td></tr>`};
+  const row=(r,i)=>{const d=dec(i);return `<tr class="${i<q.K?"in":""}${i===q.K-1?" cut":""}${!tv&&r.name===ME()?" me":""}"><td>${i+1}</td><td class="nm">${esc(r.label||r.name)}${r.out?` <span class="wd">withdrew</span>`:""}</td><td>${r.pl}</td><td>${r.w}</td><td${d==="gd"?' class="dec"':""}>${r.gw-r.gl>0?"+":""}${r.gw-r.gl}</td><td${d==="avg"?' class="dec"':""}>${r.toads?r.avg.toFixed(2):"–"}</td></tr>`};
   const rows=st.map(row).join(""), thead=`<thead><tr><th>#</th><th class="nm">Player</th><th title="Matches played">Pl</th><th title="Matches won">W</th><th title="Games won minus lost">+/−</th><th title="Average per toad">Avg</th></tr></thead>`;
   // The TV screen shows the table in two halves side by side
   if(tv){const h=Math.ceil(st.length/2);return `<div class="qhead"><h3>Qualifying</h3><span>${played} of ${q.matches.length} played · top ${q.K} go through</span></div>
@@ -1215,7 +1218,7 @@ function bracketHTML(){
       if(isB&&m.bye)return `<div class="bp tbd"><span>bye</span></div>`;
       if(!name)return `<div class="bp tbd"><span>?</span></div>`;
       const cls=m.winner?(m.winner===name?" w":" l"):"";
-      return `<div class="bp${cls}${!TV&&name===ME()?" me":""}"><span>${esc(name)}</span>${m.bye?"":`<span class="s">${m.wo?(m.winner===name?"w/o":""):w}</span>`}</div>`;
+      return `<div class="bp${cls}${!TV&&name===ME()?" me":""}"><span>${LB(m,name)}</span>${m.bye?"":`<span class="s">${m.wo?(m.winner===name?"w/o":""):w}</span>`}</div>`;
     };
     return `<div class="bm${live?" now":""}">${live?`<span class="tb">${TN(m.table)}</span>`:""}${line(m.a,m.wa,false)}${line(m.b,m.wb,true)}</div>`;
   }).join("")+`</div></div>`).join("");
@@ -1679,11 +1682,11 @@ if(NET.on){
       e.target.disabled=true;leaveAction(id,c.name);return;
     }
     if(e.target.closest("[data-wdno]")){if(NET.chg)NET.chg.armed=false;render();return}
-    if(e.target.closest("[data-replgo]")){
-      const c=NET.chg, to=card.querySelector("[data-repl]").value.replace(/\s+/g," ").trim();if(!c||!c.name)return;
-      if(!to){NET.toursMsg="Type the name of the player who replaces them.";render();return}
+    if(e.target.closest("[data-replgo]")||e.target.closest("[data-fixgo2]")){
+      const fix=!!e.target.closest("[data-fixgo2]"), c=NET.chg, to=card.querySelector("[data-repl]").value.replace(/\s+/g," ").trim();if(!c||!c.name)return;
+      if(!to){NET.toursMsg=fix?"Type the name as it should be spelt.":"Type the name of the player who replaces them.";render();return}
       const reg=findIn(NET.players||[],to);
-      e.target.disabled=true;replaceAction(id,c.name,reg?reg.name:to);return;
+      e.target.disabled=true;replaceAction(id,c.name,reg?reg.name:to,fix);return;
     }
     if(e.target.closest("[data-addgo]")){
       const nm=card.querySelector("[data-addp]").value.replace(/\s+/g," ").trim();

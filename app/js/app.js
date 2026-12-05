@@ -691,7 +691,19 @@ function playerRows(t){
     <span class="row"><button type="button" class="danger${cp.armed?" armed":""}" data-wdgo>${cp.armed?`Yes, remove ${esc(sel)}`:`Remove ${esc(sel)} without a replacement`}</button>${cp.armed?`<button type="button" data-wdno>Keep ${esc(sel)}</button>`:""}</span>
     <span class="hint">${cp.armed?"Their matches still to play are given to their opponents, who go through. This can't be undone.":"Their matches still to play become walkovers: in the knockout their opponent goes through to the next round."}</span>`
     :`<span class="hint">Pick a player to replace them with someone else, or to remove them.</span>`}
-    ${out.length?`<span class="hint">Removed: ${out.map(esc).join(", ")}.</span>`:""}</div>`;
+    ${out.length?`<span class="hint">Removed: ${out.map(esc).join(", ")}.</span>`:""}</div>
+    ${addRows(t,reg)}`;
+}
+// Edit form: a late player joins. Qualifying: the matches still waiting are reshuffled to include them.
+// Knockout: they take a round-1 bye whose next match hasn't started; with no bye left, nobody can join.
+function addRows(t,reg){
+  const dry=JSON.parse(JSON.stringify(t)), r=Toads.addPlayer(dry,"\u0001"), quali=t.quali&&!Toads.qualiDone(t);
+  const body=r.error?`<span class="hint">There's no bye left in the knockout, so nobody can join now.</span>`
+    :`<span class="row"><input type="text" data-addp list="addOptions" maxlength="24" placeholder="New player's name" autocomplete="off"><button type="button" class="primary" data-addgo>Add</button></span>
+    <datalist id="addOptions">${reg.map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist>
+    <span class="hint">${quali?"Results so far stay. The qualifying matches still waiting are reshuffled so the new player plays as many as everyone else."
+      :`The new player takes ${esc(r.bye)}'s bye and plays them in ${esc(Toads.roundName(t,0).toLowerCase())}.`}</span>`;
+  return `<div class="tedit chgp"><span>Add a late player</span>${body}</div>`;
 }
 // Edit form: set or correct a match result (not once a game has started on the back of it)
 function fixRows(t){
@@ -709,6 +721,14 @@ async function leaveAction(id,name){
   const r=await ToadsApi.tour("PATCH","/"+id,{withdraw:name},"required");
   NET.chg=null;
   NET.toursMsg=r.status===200?`${name} has been removed. Their matches to come are walkovers.`:failMsg(r,"remove them");
+  if(r.status===200&&S.live&&S.live.id===id)liveFetch(true);
+  loadTours();await startEdit(id);
+}
+async function addAction(id,name){
+  const r=await ToadsApi.tour("PATCH","/"+id,{addPlayer:name},"required");
+  const a=r.status===200&&r.data&&r.data.added;
+  NET.toursMsg=a?`${a.name} has joined.`+(a.bye?` They play ${a.bye} instead of the bye.`:a.extra&&a.extra.length?` To make up their matches, ${a.extra.join(" and ")} ${a.extra.length===1?"plays":"play"} an extra qualifying match.`:" The qualifying matches still waiting now include them.")
+    :failMsg(r,"add them");
   if(r.status===200&&S.live&&S.live.id===id)liveFetch(true);
   loadTours();await startEdit(id);
 }
@@ -1663,6 +1683,12 @@ if(NET.on){
       if(!to){NET.toursMsg="Type the name of the player who replaces them.";render();return}
       const reg=findIn(NET.players||[],to);
       e.target.disabled=true;replaceAction(id,c.name,reg?reg.name:to);return;
+    }
+    if(e.target.closest("[data-addgo]")){
+      const nm=card.querySelector("[data-addp]").value.replace(/\s+/g," ").trim();
+      if(!nm){NET.toursMsg="Type the new player's name.";render();return}
+      const reg=findIn(NET.players||[],nm);
+      e.target.disabled=true;addAction(id,reg?reg.name:nm);return;
     }
     if(e.target.closest("[data-fixgo]")){e.target.disabled=true;fixAction(id,e.target.closest("form"));return}
     if(yes){tourAction(id,yes.dataset.yes,yes);return}

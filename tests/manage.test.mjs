@@ -304,3 +304,25 @@ test("a removed or knocked-out player can come back in someone else's place", as
   assert.deepEqual([v.rounds[1][0].a, v.rounds[1][0].b, T.matchOf(v, 0, 1).b], ["Di", "Cy", "Di"]);
   assert.equal(T.label(v.rounds[1][0], "Di"), "Di (Al replacement)");
 });
+
+test("a guest registered during a tournament gets the games they already played in it", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const bo = (await call(h, "POST /players", { body: { name: "Bo" } })).body.player;
+  const t = (await create(h)).body.tournament;
+  const tok = (await call(h, "POST /tournaments/{id}/tables/{n}/claim", { id: t.id, n: 0, body: {} })).body.token;
+  await play(h, t, 0, tok, gameOps(structuredClone(t.tour), 0, 0, 0, "Al"));
+  const link = body => call(h, "PATCH /tournaments/{id}", { id: t.id, token: org, body });
+  assert.equal((await call(h, "PATCH /tournaments/{id}", { id: t.id, body: { linkPlayer: "Al" } })).status, 401);
+  assert.equal((await link({ linkPlayer: "Al" })).status, 404, "not registered yet");
+  assert.equal((await link({ linkPlayer: "Zed" })).status, 404);
+  const al = (await call(h, "POST /players", { body: { name: "Al" } })).body.player;
+  assert.equal(await played(h, al), 0);
+  const r = await link({ linkPlayer: "al" });
+  assert.deepEqual([r.status, r.body.linked], [200, 1]);
+  assert.equal(await played(h, al), 1);
+  const s = (await call(h, "GET /players/{id}/stats", { id: bo.id })).body;
+  assert.equal(await played(h, bo), 1);
+  assert.equal((await link({ linkPlayer: "Al" })).body.linked, 0, "only once");
+  assert.equal(await played(h, al), 1);
+  assert.equal(JSON.stringify(s).includes(al.id), true, "Bo's head-to-head knows it was Al");
+});

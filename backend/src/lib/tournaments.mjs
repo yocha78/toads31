@@ -9,7 +9,7 @@ import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand, DeleteComma
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import Toads from "./rules.cjs";
 import { cleanName, nameKey } from "./http.mjs";
-import { saveGame, deleteGame, deleteGames } from "./games.mjs";
+import { saveGame, deleteGame, deleteGames, linkTournamentGames } from "./games.mjs";
 
 const CODE = /^[A-Z0-9]{6}$/, CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
 const MAX_PLAYERS = 32, MAX_TABLES = 8, MAX_PUB_TABLE = 30;
@@ -241,9 +241,19 @@ const putList = (db, table, item) =>
 // Organiser: change the name, venue or number of tables, correct a player's name, name the tables,
 // or take one table out (only while no game has started on its match) and put it back.
 // input {name?, venue?, tables?, first? (pub number of its first table), rename?: {from, to} (to replaces from for the matches to come), fixName?: {from, to} (spelling, everywhere), tableNames?: {n: name}, removeTable?: n, restoreTable?: n,
-//        withdraw?: name (a player leaves), addPlayer?: name (a late player joins), setResult?: {ri, mi, winner, wa, wb}}
+//        withdraw?: name (a player leaves), addPlayer?: name (a late player joins), linkPlayer?: name (just registered: link their games), setResult?: {ri, mi, winner, wa, wb}}
 export async function editTournament(db, table, id, input) {
   const b = input || {};
+  // A player of this tournament has just been registered (POST /players): their games so far join their stats
+  if (b.linkPlayer !== undefined) {
+    const item = await load(db, table, id);
+    if (!item) return { status: 404, body: { error: "no such tournament" } };
+    const tour = JSON.parse(item.state), nm = String(b.linkPlayer);
+    if (!Toads.everyone(tour).some(n => nameKey(n) === nameKey(nm))) return { status: 404, body: { error: `${nm} isn't in this tournament` } };
+    const r = await linkTournamentGames(db, table, item.id, nm);
+    if (!r) return { status: 404, body: { error: `${nm} isn't a registered player yet` } };
+    return { status: 200, body: { linked: r.linked, player: r.player, ver: item.ver } };
+  }
   const name = b.name === undefined ? undefined : cleanName(b.name, 40);
   if (name === null || name === "") return { status: 400, body: { error: "name must be 1 to 40 characters, without < or >" } };
   const venue = b.venue === undefined ? undefined : b.venue === null || b.venue === "" ? null : cleanName(b.venue, 60);

@@ -281,7 +281,7 @@ async function loadTours(){
   NET.toursOffline=!!r.offline;
   if(S.stage==="tours")render();
 }
-function openTours(manage){NET.toursFromLive=false;S.manage=!!manage;S.stage="tours";NET.tours=NET.tours||null;NET.tourAct=null;NET.toursMsg="";render();loadTours();window.scrollTo(0,0)}
+function openTours(manage){NET.toursFromLive=false;S.manage=!!manage;S.stage="tours";NET.tours=NET.tours||null;NET.tourAct=null;NET.toursMsg="";render();loadTours();if(manage)loadDirectory();window.scrollTo(0,0)}
 const tvUrl=id=>location.origin+location.pathname+"#tv-"+id;
 const statusText=t=>t.status==="ended"?"Ended":t.champion?`Won by ${t.champion}`:"Live";
 function renderTours(){
@@ -718,7 +718,9 @@ function playersTab(t){
       <span class="hint">${cp.to?`${esc(cp.to)} will play ${esc(x.name)}'s matches still to come. Results so far stay under ${esc(x.name)}.`:`Replace: someone else plays from now on. Fix spelling: same person, name corrected everywhere.`}</span></div>`;
     if(open==="remove")panel=`<div class="ppanel"><span class="hint">Remove ${esc(x.name)}? Their matches still to come become walkovers. This can't be undone.</span>
       <span class="row"><button type="button" class="danger armed" data-wdgo>Yes, remove ${esc(x.name)}</button><button type="button" data-wdno>Keep ${esc(x.name)}</button></span></div>`;
-    return `<li class="prow${x.out?" out":""}${open?" open":""}"><span class="pn">${esc(x.label)}${x.out?` <span class="wd">withdrew</span>`:""}</span>
+    const guest=NET.on&&!findIn(NET.players||[],x.name);
+    return `<li class="prow${x.out?" out":""}${open?" open":""}"><span class="pn">${esc(x.label)}${x.out?` <span class="wd">withdrew</span>`:""}${guest?` <span class="wd">guest</span>`:""}</span>
+      ${guest?`<button type="button" class="x reg" data-preg="${esc(x.name)}">Register</button>`:""}
       ${x.out?"":`<span class="pb"><button type="button" class="x${open==="replace"?" on":""}" data-pact="replace" data-name="${esc(x.name)}">Replace</button><button type="button" class="x${open==="remove"?" on":""}" data-pact="remove" data-name="${esc(x.name)}">Remove</button></span>`}${panel}</li>`;
   };
   return `<div class="epane">${opts}<ul class="plist">${add}${up.map(row).join("")}</ul></div>`;
@@ -745,6 +747,14 @@ async function editDone(id,r,ok,what){
   loadTours();await startEdit(id);
 }
 const editPatch=(id,body)=>ToadsApi.tour("PATCH","/"+id,body,"required");
+// Register a guest of this tournament, then put the games they already played in it into their stats
+async function regAction(id,name){
+  const a=await ToadsApi.add("players",{name});
+  if(!a.item){NET.editMsg={text:a.offline?`No signal, so ${name} stays a guest. Try again in a moment.`:`Can't register ${name}: ${a.error}.`,ok:false};render();return}
+  NET.players=(NET.players||[]).filter(x=>x.id!==a.item.id).concat([a.item]);
+  const r=await editPatch(id,{linkPlayer:name}), n=r.data&&r.data.linked;
+  editDone(id,r,`${a.item.name} is ${a.created?"registered":"already registered"}.`+(n?` ${n} game${n===1?"":"s"} already played in this tournament now count in their stats.`:" Their games from now on count in their stats."),"add their games to their stats");
+}
 async function leaveAction(id,name){
   const r=await editPatch(id,{withdraw:name});
   if(r.status===200)NET.chg=null;
@@ -1695,6 +1705,7 @@ if(NET.on){
     }
     const et=e.target.closest("[data-etab]");if(et){NET.tourAct.tab=et.dataset.etab;NET.editMsg=null;render();return}
     const tb=e.target.closest("[data-tbl]");if(tb){tb.disabled=true;tableAction(id,tb.dataset.tbl,+tb.dataset.k);return}
+    const pr=e.target.closest("[data-preg]");if(pr){pr.disabled=true;pr.textContent="Saving…";regAction(id,pr.dataset.preg);return}
     const pa=e.target.closest("[data-pact]");if(pa){const c=NET.chg||{};NET.chg=c.name===pa.dataset.name&&c.mode===pa.dataset.pact?null:{name:pa.dataset.name,mode:pa.dataset.pact};NET.editMsg=null;render();return}
     if(e.target.closest("[data-wdgo]")){
       const c=NET.chg;if(!c||!c.name)return;

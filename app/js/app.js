@@ -1227,10 +1227,13 @@ function qualiHTML(tv){
   // Underline what put a player below the one above when they won as many matches
   const dec=i=>{if(!i)return"";const a=st[i-1],b=st[i];if(a.w!==b.w||!b.pl)return"";return a.gw-a.gl!==b.gw-b.gl?"gd":a.avg!==b.avg?"avg":""};
   const row=(r,i)=>{const d=dec(i);return `<tr class="${i<q.K?"in":""}${i===q.K-1?" cut":""}${!tv&&r.name===ME()?" me":""}"><td>${i+1}</td><td class="nm">${esc(r.label||r.name)}${r.out?` <span class="wd">withdrew</span>`:""}</td><td>${r.pl}</td><td>${r.w}</td><td${d==="gd"?' class="dec"':""}>${r.gw-r.gl>0?"+":""}${r.gw-r.gl}</td><td${d==="avg"?' class="dec"':""}>${r.toads?r.avg.toFixed(2):"–"}</td></tr>`};
-  const rows=st.map(row).join(""), thead=`<thead><tr><th>#</th><th class="nm">Player</th><th title="Matches played">Pl</th><th title="Matches won">W</th><th title="Games won minus lost">+/−</th><th title="Average per toad">Avg</th></tr></thead>`;
+  // The TV is read from across the pub, so it spells the headings out in full
+  const tvhead=`<thead><tr><th>Rank</th><th class="nm">Player</th><th>Matches<br>played</th><th>Matches<br>won</th><th>Games<br>won − lost</th><th>Points<br>per toad</th></tr></thead>`;
+  const rows=st.map(row).join(""), thead=tv?tvhead:`<thead><tr><th>#</th><th class="nm">Player</th><th title="Matches played">Pl</th><th title="Matches won">W</th><th title="Games won minus lost">+/−</th><th title="Average per toad">Avg</th></tr></thead>`;
   // The TV screen shows the table in two halves side by side
   if(tv){const h=Math.ceil(st.length/2);return `<div class="qhead"><h3>Qualifying</h3><span>${played} of ${q.matches.length} played · top ${q.K} go through</span></div>
-    <div class="qsplit"><table class="qtab">${thead}<tbody>${st.slice(0,h).map(row).join("")}</tbody></table><table class="qtab">${thead}<tbody>${st.slice(h).map((r,i)=>row(r,i+h)).join("")}</tbody></table></div>`}
+    <div class="qsplit"><table class="qtab">${thead}<tbody>${st.slice(0,h).map(row).join("")}</tbody></table><table class="qtab">${thead}<tbody>${st.slice(h).map((r,i)=>row(r,i+h)).join("")}</tbody></table></div>
+    <p class="qnote tvqnote">Ranked by matches won, then games won − lost, then points per toad. Yellow names are through to the knockout. An underlined number is what split two players on the same wins.</p>`}
   const open=!S.qualiCollapsed;
   const head=`<button type="button" class="qhead" id="qualiToggle" aria-expanded="${open}"><h3>Qualifying</h3><span>${done?`Complete · top ${q.K} go through`:`${played} of ${q.matches.length} matches played · top ${q.K} go through`}</span><i class="chev" aria-hidden="true"></i></button>`;
   if(!open)return head;

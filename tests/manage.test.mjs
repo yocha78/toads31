@@ -347,3 +347,23 @@ test("renaming or merging a registered player renames them in live tournaments; 
   assert.equal((await call(h, "PATCH /tournaments/{id}", { id: t.id, token: org, body: { fixName: { from: "Cy", to: "Cyd" } } })).status, 200);
   assert.equal(await played(h, cyd), 1);
 });
+
+test("someone knocked out who came back as a replacement under another name can be given the same name", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di", "Ed"] })).body.tournament;
+  const edit = body => call(h, "PATCH /tournaments/{id}", { id: t.id, token: org, body });
+  const tour = async () => (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament.tour;
+  let v = await tour();
+  for (const [mi, m] of v.quali.matches.entries()) {
+    const w = [m.a, m.b].sort()[0]; // alphabetical winner: Ed loses everything
+    assert.equal((await edit({ setResult: { ri: -1, mi, winner: w, wa: w === m.a ? 2 : 0, wb: w === m.b ? 2 : 0 } })).status, 200);
+  }
+  v = await tour();
+  const ko = T.lineup(v).map(x => x.name).filter(n => T.activeNames(v).includes(n));
+  assert.ok(!ko.includes("Ed"), "Ed didn't qualify");
+  assert.equal((await edit({ rename: { from: "Al", to: "Eddie" } })).status, 200);
+  assert.equal((await edit({ fixName: { from: "Cy", to: "eddie" } })).status, 409, "Cy and Eddie are both still playing");
+  assert.equal((await edit({ fixName: { from: "Ed", to: "eddie" } })).status, 200, "Ed is out, so he can share the name");
+  v = await tour();
+  assert.deepEqual(T.lineup(v).filter(x => x.name === "Eddie").map(x => x.label).sort(), ["Eddie", "Eddie (Al replacement)"]);
+});

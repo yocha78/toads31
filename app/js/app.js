@@ -665,6 +665,11 @@ function venueOptions(cur){
    Outside Details every button acts straight away and a "Done: …" line shows what happened (NET.editMsg). */
 // Redraw and put the cursor back in the same box (used when the hint under it changes while typing)
 function keepFocus(el){const sel="[data-addp]", pos=el.selectionStart;render();const n=document.querySelector("#toursList "+sel);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}
+// Players tab icons: save (Register), switch (Replace), bin (Remove)
+const ICO=d=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON_SAVE=ICO('<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3"/><rect x="7" y="13" width="10" height="6" rx="1"/>');
+const ICON_SWITCH=ICO('<path d="M4 8h13"/><path d="M14 4l4 4-4 4"/><path d="M20 16H7"/><path d="M10 12l-4 4 4 4"/>');
+const ICON_BIN=ICO('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>');
 const EDIT_TABS=[["details","Details"],["tables","Tables"],["players","Players"],["results","Results"]];
 function editPanel(t,d){
   const tab=NET.tourAct.tab||"details", m=NET.editMsg;
@@ -720,8 +725,8 @@ function playersTab(t){
       <span class="row"><button type="button" class="danger armed" data-wdgo>Yes, remove ${esc(x.name)}</button><button type="button" data-wdno>Keep ${esc(x.name)}</button></span></div>`;
     const guest=NET.on&&!findIn(NET.players||[],x.name);
     return `<li class="prow${x.out?" out":""}${open?" open":""}"><span class="pn">${esc(x.label)}${x.out?` <span class="wd">withdrew</span>`:""}${guest?` <span class="wd">guest</span>`:""}</span>
-      ${guest?`<button type="button" class="x reg" data-preg="${esc(x.name)}">Register</button>`:""}
-      ${x.out?"":`<span class="pb"><button type="button" class="x${open==="replace"?" on":""}" data-pact="replace" data-name="${esc(x.name)}">Replace</button><button type="button" class="x${open==="remove"?" on":""}" data-pact="remove" data-name="${esc(x.name)}">Remove</button></span>`}${panel}</li>`;
+      ${guest?`<button type="button" class="ibtn reg" data-preg="${esc(x.name)}" title="Register ${esc(x.name)}" aria-label="Register ${esc(x.name)}">${ICON_SAVE}</button>`:""}
+      ${x.out?"":`<span class="pb"><button type="button" class="ibtn${open==="replace"?" on":""}" data-pact="replace" data-name="${esc(x.name)}" title="Replace ${esc(x.name)}" aria-label="Replace ${esc(x.name)}">${ICON_SWITCH}</button><button type="button" class="ibtn bin${open==="remove"?" on":""}" data-pact="remove" data-name="${esc(x.name)}" title="Remove ${esc(x.name)}" aria-label="Remove ${esc(x.name)}">${ICON_BIN}</button></span>`}${panel}</li>`;
   };
   return `<div class="epane">${opts}<ul class="plist">${add}${up.map(row).join("")}</ul></div>`;
 }
@@ -1705,7 +1710,7 @@ if(NET.on){
     }
     const et=e.target.closest("[data-etab]");if(et){NET.tourAct.tab=et.dataset.etab;NET.editMsg=null;render();return}
     const tb=e.target.closest("[data-tbl]");if(tb){tb.disabled=true;tableAction(id,tb.dataset.tbl,+tb.dataset.k);return}
-    const pr=e.target.closest("[data-preg]");if(pr){pr.disabled=true;pr.textContent="Saving…";regAction(id,pr.dataset.preg);return}
+    const pr=e.target.closest("[data-preg]");if(pr){pr.disabled=true;pr.classList.add("busy");regAction(id,pr.dataset.preg);return}
     const pa=e.target.closest("[data-pact]");if(pa){const c=NET.chg||{};NET.chg=c.name===pa.dataset.name&&c.mode===pa.dataset.pact?null:{name:pa.dataset.name,mode:pa.dataset.pact};NET.editMsg=null;render();return}
     if(e.target.closest("[data-wdgo]")){
       const c=NET.chg;if(!c||!c.name)return;

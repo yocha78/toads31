@@ -564,3 +564,11 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .ppanel .row{flex-wrap:wrap}
 .ppanel .row input{flex:1 1 100%}
 .ppanel .row button{flex:1}
+/* Players tab: icon buttons (Register / Replace / Remove), Dec 2026 */
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.ibtn.reg{color:var(--brass);border-color:var(--brass)}
+.ibtn.bin{color:var(--bad)}
+.ibtn.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.ibtn.bin.on{background:var(--bad);border-color:var(--bad);color:#fff}
+.ibtn.busy{opacity:.5}
+.prow .pb{gap:6px}

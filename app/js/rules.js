@@ -230,10 +230,19 @@ function replace(tour,from,to){
   settle(tour);freeTables(tour);assignTables(tour);
   return {ok:true,to};
 }
+// Can `from` take the name `to` in this tournament? Yes unless both are still playing (one person can be out
+// under one place and playing under another, e.g. knocked out, then back as someone's replacement)
+function canRename(tour,from,to){
+  const key=s=>String(s).toLowerCase(), on=activeNames(tour);
+  const clash=everyone(tour).filter(n=>n!==from&&key(n)===key(to));
+  return !clash.length||!(on.includes(from)&&clash.some(n=>on.includes(n)));
+}
 // Names still in play: holders of places that haven't withdrawn or been beaten in the knockout
 function activeNames(tour){
   const beaten=new Set();
   for(const r of tour.rounds)for(const m of r)if(m.winner&&!m.bye&&m.a&&m.b)beaten.add(placeOf(m,m.winner===m.a?m.b:m.a));
+  // Once qualifying is over, those who didn't go through are out too
+  if(tour.quali&&qualiDone(tour)){const inKo=new Set(tour.rounds[0].flatMap(m=>[m.a&&placeOf(m,m.a),m.b&&placeOf(m,m.b)]));for(const p of tour.quali.draw)if(!inKo.has(p))beaten.add(p)}
   return lineup(tour).filter(x=>!x.out&&!beaten.has(x.place)).map(x=>x.name);
 }
 // Organiser: a late player joins a tournament that has started. → {ok, extra:[names]} | {error}
@@ -437,6 +446,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

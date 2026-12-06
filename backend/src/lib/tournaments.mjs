@@ -247,7 +247,7 @@ export async function renameInTournaments(db, table, from, to) {
     const res = await mutate(db, table, entry.id, (item, tour) => {
       if (item.status !== "live") return { reply: { status: 200, body: {} } };
       const all = Toads.everyone(tour);
-      if (!all.includes(from) || all.some(n => n !== from && nameKey(n) === nameKey(to))) return { reply: { status: 200, body: {} } };
+      if (!all.includes(from) || !Toads.canRename(tour, from, to)) return { reply: { status: 200, body: {} } };
       renameIn(tour, from, to);
       item.players = drawOrder(item, tour).map(n => (n === from ? to : n));
       return { write: true, reply: { status: 200, body: { renamed: true } } };
@@ -315,7 +315,8 @@ export async function editTournament(db, table, id, input) {
     if (fix && fix.from !== fix.to) {
       const all = Toads.everyone(tour);
       if (!all.includes(fix.from)) return { reply: { status: 404, body: { error: `${fix.from} isn't in this tournament` } } };
-      if (all.some(n => n !== fix.from && nameKey(n) === nameKey(fix.to))) return { reply: { status: 409, body: { error: `${fix.to} is already in this tournament` } } };
+      if (!Toads.canRename(tour, fix.from, fix.to)) return { reply: { status: 409, body: { error: `${fix.to} is already playing in this tournament` } } };
+      fix.to = all.find(n => n !== fix.from && nameKey(n) === nameKey(fix.to)) || fix.to;
       renameIn(tour, fix.from, fix.to);
       item.players = drawOrder(item, tour).map(n => (n === fix.from ? fix.to : n));
       linkAfter = fix;

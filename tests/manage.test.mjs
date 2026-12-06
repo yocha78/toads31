@@ -326,3 +326,24 @@ test("a guest registered during a tournament gets the games they already played 
   assert.equal(await played(h, al), 1);
   assert.equal(JSON.stringify(s).includes(al.id), true, "Bo's head-to-head knows it was Al");
 });
+
+test("renaming or merging a registered player renames them in live tournaments; fixing a spelling to a registered name links their games", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const al = (await call(h, "POST /players", { body: { name: "Al" } })).body.player;
+  const bo = (await call(h, "POST /players", { body: { name: "Bo" } })).body.player;
+  const rob = (await call(h, "POST /players", { body: { name: "Robert" } })).body.player;
+  const t = (await create(h)).body.tournament;
+  const tour = async () => (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament.tour;
+  assert.equal((await call(h, "PATCH /players/{id}", { id: al.id, token: org, body: { name: "Alan" } })).status, 200);
+  assert.equal((await tour()).rounds[0][0].a, "Alan");
+  assert.equal((await call(h, "POST /players/{id}/merge", { id: bo.id, token: org, body: { into: rob.id } })).status, 200);
+  assert.equal((await tour()).rounds[0][0].b, "Robert");
+  // Cy plays a game as a guest, then the organiser fixes the spelling to a registered player's name
+  const cyd = (await call(h, "POST /players", { body: { name: "Cyd" } })).body.player;
+  const v = await tour();
+  const tok = (await call(h, "POST /tournaments/{id}/tables/{n}/claim", { id: t.id, n: 1, body: {} })).body.token;
+  await play(h, t, 1, tok, gameOps(structuredClone(v), 1, 0, 1, "Cy"));
+  assert.equal(await played(h, cyd), 0);
+  assert.equal((await call(h, "PATCH /tournaments/{id}", { id: t.id, token: org, body: { fixName: { from: "Cy", to: "Cyd" } } })).status, 200);
+  assert.equal(await played(h, cyd), 1);
+});

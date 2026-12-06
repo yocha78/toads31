@@ -236,3 +236,27 @@ function summary(m) {
   const { PK, SK, ...v } = m;
   return v;
 }
+
+// A guest registered during a live tournament: their games already saved in that tournament join their stats.
+// Each game's META gets their playerId, they get a summary per game, and registered opponents' head-to-head
+// entries learn who they played. → the number of games linked
+export async function linkTournamentGames(db, table, tournamentId, name) {
+  const player = await lookup(db, table, "PLAYERS", name);
+  if (!player) return null;
+  const key = nameKey(name);
+  const metas = (await allMetas(db, table)).filter(m => m.tournament && m.tournament.id === tournamentId
+    && (m.players || []).some(p => nameKey(p.name) === key && !p.playerId));
+  for (const meta of metas) {
+    const players = meta.players.map(p => (nameKey(p.name) === key && !p.playerId ? { ...p, playerId: player.id } : p));
+    const sumOf = p => ({
+      PK: `PLAYER#${p.playerId}`, SK: `GAME#${meta.finished}#${meta.id}`, gameId: meta.id, mode: meta.mode, finished: meta.finished,
+      venue: meta.venue, venueId: meta.venueId, side: p.side, won: p.won, pts: p.pts, toads: p.toads, sides: meta.sides.length,
+      rounds: meta.rounds, winner: meta.winner, ...(meta.tournament ? { tournament: meta.tournament } : {}),
+      opponents: players.filter(o => o.side !== p.side).map(o => ({ name: o.name, playerId: o.playerId, won: o.won })),
+    });
+    // Their own summary, and every other registered player's (their opponent now has an id)
+    const puts = [{ ...meta, players }, ...players.filter(p => p.playerId).map(sumOf)].map(Item => ({ PutRequest: { Item } }));
+    await batchWrite(db, table, puts);
+  }
+  return { player: { id: player.id, name: player.name }, linked: metas.length };
+}

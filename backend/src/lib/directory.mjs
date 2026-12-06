@@ -95,7 +95,7 @@ export async function update(db, table, kind, id, input) {
     if (taken.Item && taken.Item.id !== id) return { status: "exists", item: publicView(kind, taken.Item) };
     throw e;
   }
-  return { status: "ok", item: publicView(kind, next) };
+  return { status: "ok", item: publicView(kind, next), was: old.name };
 }
 
 // All items under one partition (optionally only SKs starting with a prefix)
@@ -155,7 +155,7 @@ export async function mergePlayers(db, table, id, intoId) {
   const moves = mine.filter(i => !have.has(i.SK)).map(i => ({ PutRequest: { Item: { ...i, PK: `PLAYER#${intoId}` } } }));
   await batchWrite(db, table, moves);
   await remove(db, table, "players", id);
-  return { status: "ok", item: publicView("players", into), moved: moves.length };
+  return { status: "ok", item: publicView("players", into), moved: moves.length, was: from.name };
 }
 
 function publicView(kind, i) {

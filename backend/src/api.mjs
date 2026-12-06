@@ -9,7 +9,7 @@ import { playerStats } from "./lib/stats.mjs";
 import { putScreen, getScreen } from "./lib/screens.mjs";
 import {
   createTournament, getTournament, listTournaments, listAllTournaments, claimTable, releaseTable, playTable, endTournament,
-  deleteTournament, editTournament, restartTournament,
+  deleteTournament, editTournament, restartTournament, renameInTournaments,
 } from "./lib/tournaments.mjs";
 
 const defaultDb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -34,9 +34,18 @@ export function makeHandler(db = defaultDb, table = process.env.TABLE_NAME, getP
       const stats = await playerStats(db, table, id(e), venue);
       return stats ? json(200, stats) : json(404, { error: "no such player" });
     },
-    "PATCH /players/{id}": organiser(async e => housekeeping("players", await update(db, table, "players", id(e), readBody(e) || {}))),
+    // A renamed or merged player keeps their place in live tournaments under the new name
+    "PATCH /players/{id}": organiser(async e => {
+      const r = await update(db, table, "players", id(e), readBody(e) || {});
+      if (r.status === "ok") await renameInTournaments(db, table, r.was, r.item.name);
+      return housekeeping("players", r);
+    }),
     "DELETE /players/{id}": organiser(async e => housekeeping("players", await remove(db, table, "players", id(e)))),
-    "POST /players/{id}/merge": organiser(async e => housekeeping("players", await mergePlayers(db, table, id(e), (readBody(e) || {}).into))),
+    "POST /players/{id}/merge": organiser(async e => {
+      const r = await mergePlayers(db, table, id(e), (readBody(e) || {}).into);
+      if (r.status === "ok") await renameInTournaments(db, table, r.was, r.item.name);
+      return housekeeping("players", r);
+    }),
     "PATCH /venues/{id}": organiser(async e => housekeeping("venues", await update(db, table, "venues", id(e), readBody(e) || {}))),
     "DELETE /venues/{id}": organiser(async e => housekeeping("venues", await remove(db, table, "venues", id(e)))),
     "GET /players": () => list("players"),

@@ -240,10 +240,11 @@ function summary(m) {
 // A guest registered during a live tournament: their games already saved in that tournament join their stats.
 // Each game's META gets their playerId, they get a summary per game, and registered opponents' head-to-head
 // entries learn who they played. → the number of games linked
-export async function linkTournamentGames(db, table, tournamentId, name) {
+// savedAs: the name their games were saved under, when it differs (a spelling fixed since)
+export async function linkTournamentGames(db, table, tournamentId, name, savedAs = name) {
   const player = await lookup(db, table, "PLAYERS", name);
   if (!player) return null;
-  const key = nameKey(name);
+  const key = nameKey(savedAs);
   const metas = (await allMetas(db, table)).filter(m => m.tournament && m.tournament.id === tournamentId
     && (m.players || []).some(p => nameKey(p.name) === key && !p.playerId));
   for (const meta of metas) {

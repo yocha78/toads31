@@ -234,6 +234,28 @@ function renameIn(tour, from, to) {
   if (tour.subs) tour.subs = Object.fromEntries(Object.entries(tour.subs).map(([k, v]) => [swap(k), swap(v)]));
   tour.champion = swap(tour.champion);
 }
+// A registered player was renamed or merged into another: use the new name in every live tournament they're in,
+// so the tournament still knows them as registered. A tournament that already has someone by the new name is left alone.
+export async function renameInTournaments(db, table, from, to) {
+  if (!from || !to || from === to) return 0;
+  const r = await db.send(new QueryCommand({
+    TableName: table, KeyConditionExpression: "PK = :pk AND SK >= :from",
+    ExpressionAttributeValues: { ":pk": "TOURNS", ":from": "T#" }, ScanIndexForward: false, Limit: 100,
+  }));
+  let done = 0;
+  for (const entry of r.Items || []) {
+    const res = await mutate(db, table, entry.id, (item, tour) => {
+      if (item.status !== "live") return { reply: { status: 200, body: {} } };
+      const all = Toads.everyone(tour);
+      if (!all.includes(from) || all.some(n => n !== from && nameKey(n) === nameKey(to))) return { reply: { status: 200, body: {} } };
+      renameIn(tour, from, to);
+      item.players = drawOrder(item, tour).map(n => (n === from ? to : n));
+      return { write: true, reply: { status: 200, body: { renamed: true } } };
+    });
+    if (res.body && res.body.renamed) done++;
+  }
+  return done;
+}
 const listKey = item => ({ PK: "TOURNS", SK: `T#${item.created}#${item.id}` });
 const putList = (db, table, item) =>
   db.send(new PutCommand({ TableName: table, Item: { ...listKey(item), id: item.id, name: item.name, venue: item.venue, created: item.created } }));
@@ -283,7 +305,7 @@ export async function editTournament(db, table, id, input) {
     if (typeof b.rename.from !== "string" || !to) return { status: 400, body: { error: "the new name must be 1 to 24 characters, without < or >" } };
     rename = { from: b.rename.from, to };
   }
-  let add = null, added = null;
+  let add = null, added = null, linkAfter = null;
   if (b.addPlayer !== undefined) {
     add = cleanName(b.addPlayer, 24);
     if (!add) return { status: 400, body: { error: "the new player's name must be 1 to 24 characters, without < or >" } };
@@ -296,6 +318,7 @@ export async function editTournament(db, table, id, input) {
       if (all.some(n => n !== fix.from && nameKey(n) === nameKey(fix.to))) return { reply: { status: 409, body: { error: `${fix.to} is already in this tournament` } } };
       renameIn(tour, fix.from, fix.to);
       item.players = drawOrder(item, tour).map(n => (n === fix.from ? fix.to : n));
+      linkAfter = fix;
     }
     // Replace a player: the new one takes over the matches still to play; results so far keep the old name
     if (rename && rename.from !== rename.to) {
@@ -360,7 +383,11 @@ export async function editTournament(db, table, id, input) {
     }
     if (name !== undefined) item.name = name;
     if (venue !== undefined) item.venue = venue;
-    return { write: true, reply: { status: 200, body: added ? { saved: true, added } : { saved: true } }, after: it => (name !== undefined || venue !== undefined) && putList(db, table, it) };
+    return { write: true, reply: { status: 200, body: added ? { saved: true, added } : { saved: true } }, after: async it => {
+      if (name !== undefined || venue !== undefined) await putList(db, table, it);
+      // Spelling fixed to a registered player's name: the games they played here join their stats
+      if (linkAfter) await linkTournamentGames(db, table, it.id, linkAfter.to, linkAfter.from);
+    } };
   });
   return r;
 }

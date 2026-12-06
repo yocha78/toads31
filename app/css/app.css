@@ -397,7 +397,8 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .tvboard .qhead span{font-size:.85em}
 .qsplit{display:grid;grid-template-columns:1fr 1fr;gap:1.5em;align-items:start}
 .tvboard .qtab{font-size:.95em}
-.tvboard .qtab th{font-size:.8em;padding:.1em .4em}
+.tvboard .qtab th{font-size:.8em;padding:.1em .4em;line-height:1.15;vertical-align:bottom}
+.tvboard .tvqnote{font-size:.8em;margin:.4em .3em 0}
 .tvboard .qtab td{padding:.1em .4em}
 .tvlater{margin:0 .3em;color:var(--chalk-dim)}
 .tvchamp{display:flex;align-items:center;justify-content:center;gap:.8em;padding:.2em}

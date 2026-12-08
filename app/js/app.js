@@ -1173,6 +1173,8 @@ function renderHub(){
   const list=all();
   const only=S.live&&S.live.only!=null&&Toads.tableOn(t,S.live.only)?S.live.only:null;
   $("onlyBar").hidden=only==null;
+  // A table QR scan puts that table at the top, with the tournament info underneath
+  $("bracketView").classList.toggle("onlymode",only!=null);
   if(only!=null)$("onlyName").textContent=TN(only);
   $("bracketWrap").hidden=only!=null;
   $("tablesToggle").hidden=only!=null;

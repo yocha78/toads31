@@ -19,19 +19,20 @@
 // when it names a newer build than this page, reload as ?v=<build>, an address no cache has seen yet.
 // Checked on opening, and again when the phone comes back to a page left open for 10 minutes or more.
 (function(){
-  var b=document.querySelector('meta[name="toads-build"]').content, hid=0;
+  // The address the page opened with (a scanned table code): the app may rewrite it before the check answers
+  var b=document.querySelector('meta[name="toads-build"]').content, hid=0, h0=location.hash;
   if(b==="dev"||!window.fetch)return;
-  function check(){
+  function check(first){
     fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(v){
       if(!v||!v.build||v.build===b)return;
       // An address without ?v=<build> (a scanned table code, a typed link) always moves to it, however often;
       // one already on ?v=<build> that is still old tries once more with &r=, then stops, so it can never loop
       var q=location.search, onV=q.indexOf("v="+encodeURIComponent(v.build))>=0;
       if(onV&&/[?&]r=/.test(q))return;
-      location.replace(location.pathname+"?v="+encodeURIComponent(v.build)+(onV?"&r="+Date.now():"")+location.hash);
+      location.replace(location.pathname+"?v="+encodeURIComponent(v.build)+(onV?"&r="+Date.now():"")+(first?h0:location.hash));
     }).catch(function(){});
   }
-  check();
+  check(true);
   document.addEventListener("visibilitychange",function(){
     if(document.visibilityState==="hidden")hid=Date.now();
     else if(hid&&Date.now()-hid>6e5)check();

@@ -802,6 +802,7 @@ const LIVE_POLL=4000;
 const liveOn=()=>!!(NET.on&&S.live&&S.live.tour);
 const myTable=k=>!!(S.live&&S.live.mine[k]);
 const scoring=()=>{const m=M();return !S.live||(m&&myTable(m.table))};
+const scoringAt=k=>{const m=M();return ["game","win","order"].includes(S.stage)&&!!m&&m.table===k&&myTable(k)};
 // #t-<code> follows a tournament; #t-<code>-<n> (the QR code on table n) opens that table's own screen
 const liveHash=()=>{const h=/^#t-([A-Z0-9]{6})(?:-\d{1,2})?$/i.exec(location.hash);return h?h[1].toUpperCase():null};
 const hashTable=()=>{const h=/^#t-[A-Z0-9]{6}-(\d{1,2})$/i.exec(location.hash);return h?+h[1]-1:null};
@@ -1950,10 +1951,15 @@ if(NET.on){
     if(SV)closeSV();
     const id=liveHash(), k=hashTable();
     if(id&&(!S.live||S.live.id!==id))follow(id,k);
-    else if(id&&S.live.only!==k){S.live.only=k;goHub()}
+    // A table code always lands on that table's screen, even when this phone already follows it on that table:
+    // the page remembers the last screen (menu, stats, another table's game…), which must not win over the scan.
+    // Only a game this phone is scoring at that same table stays open, so a reload doesn't throw a scorer out.
+    else if(id&&(S.live.only!==k||k!=null&&!scoringAt(k))){S.live.only=k;goHub()}
   };
   openHash();window.addEventListener("hashchange",openHash);
-  if(S.live&&!liveHash()&&!TV)setHash(S.live.id);
+  // Show the followed tournament in the address, but never over a pub table code (#vt-) still being looked up:
+  // the update check can reload the page with this address, and the scan would then open the whole tournament
+  if(S.live&&!TV&&!SV&&!/^#(t|vt|tv|sv)-/i.test(location.hash))setHash(S.live.id);
   $("tvNow").addEventListener("click",e=>{const b=e.target.closest("[data-call]");if(b)tvCallTable(+b.dataset.call)});
   // Voices load in the background in some browsers: ask early so the first call has them
   try{window.speechSynthesis&&window.speechSynthesis.getVoices()}catch(e){}

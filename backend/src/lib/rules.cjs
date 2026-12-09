@@ -116,8 +116,10 @@ function buildTour(names,tables,format,rand=Math.random,per=2){
 // then the result between the two if they played each other, then draw order.
 function standings(tour){
   const q=tour.quali;if(!q)return[];
-  // One row per place in the draw: a replacement carries on the results of the player they replaced
-  const row=Object.fromEntries(q.draw.map((p,i)=>{const name=holder(tour,p);return [p,{name,place:p,label:name===p?name:`${name} (${p} replacement)`,idx:i,pl:0,w:0,gw:0,gl:0,pts:0,toads:0}]}));
+  // One row per place in the draw: a replacement carries on the results of the player they replaced.
+  // Once a place has played all its qualifying matches, its row keeps the name of whoever played them, so a
+  // replacement made later (for the knockout) doesn't rename the qualifying table.
+  const row=Object.fromEntries(q.draw.map((p,i)=>{const name=qualiName(tour,p);return [p,{name,place:p,label:name===p?name:`${name} (${p} replacement)`,idx:i,pl:0,w:0,gw:0,gl:0,pts:0,toads:0}]}));
   for(const m of q.matches){
     for(const g of m.games||[])for(const [p,v] of Object.entries(g)){const r=row[placeOf(m,p)];if(r){r.pts+=v.pts;r.toads+=v.toads}}
     if(!m.winner)continue;
@@ -132,6 +134,15 @@ function standings(tour){
   // A player who withdrew drops to the bottom and can't go through
   return Object.values(row).sort((x,y)=>x.out-y.out||y.w-x.w||(y.gw-y.gl)-(x.gw-x.gl)||avg(y)-avg(x)||h2h(x,y)||x.idx-y.idx)
     .map(r=>({...r,avg:avg(r)}));
+}
+// Who stands for place p in the qualifying table: the current holder while p has qualifying matches to play,
+// otherwise the last one to play a qualifying match in that place
+function qualiName(tour,p){
+  const ms=tour.quali.matches, side=m=>[m.a,m.b].find(n=>n&&placeOf(m,n)===p);
+  if(ms.some(m=>!m.winner&&side(m)))return holder(tour,p);
+  let name=holder(tour,p);
+  for(const m of ms){const n=side(m);if(n&&!m.wo)name=n}
+  return name;
 }
 const qualiDone=tour=>{const q=tour.quali;return !q||q.matches.every(m=>m.winner)};
 

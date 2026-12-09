@@ -261,6 +261,21 @@ test("a replacement in qualifying carries on the replaced player's results", () 
   assert.match(T.replace(t, "Cy", "zed").error, /already playing/);
 });
 
+test("a replacement made after qualifying shows in the knockout only; the qualifying table keeps who played", () => {
+  const t = T.buildTour(["Al", "Bo", "Cy", "Di", "Ed"], 2, "quali"); T.settle(t);
+  const win = m => { T.recordGameWin(t, m, { gp: [m.a, m.b], hist: [] }, m.a); T.recordGameWin(t, m, { gp: [m.a, m.b], hist: [] }, m.a); };
+  for (const m of t.quali.matches) win(m);
+  assert.ok(T.qualiDone(t));
+  const st = T.standings(t), top = st[0].name;
+  assert.ok(T.replace(t, top, "Zed").ok);
+  const after = T.standings(t);
+  assert.deepEqual(after.map(r => r.label), st.map(r => r.label), "the qualifying table is unchanged");
+  assert.ok(!after.some(r => r.name === "Zed"));
+  const ko = t.rounds[0].find(m => m.a === "Zed" || m.b === "Zed");
+  assert.ok(ko, "Zed plays the knockout");
+  assert.equal(T.label(ko, "Zed"), `Zed (${top} replacement)`);
+});
+
 test("a late player joins: qualifying is reshuffled; the knockout needs a bye", async () => {
   const { h } = setup(), org = await orgToken(h);
   const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di", "Ed"] })).body.tournament;

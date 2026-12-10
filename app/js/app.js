@@ -90,8 +90,10 @@ function renderSetup(){
   $("tablesRow").hidden=!T;
   const odd=T&&n>=3&&knockSize(n)!==n;
   $("formatRow").hidden=!odd;
-  $("fmtQuali").setAttribute("aria-pressed",S.tourFormat!=="byes");
+  $("fmtQuali").setAttribute("aria-pressed",S.tourFormat!=="byes"&&S.tourFormat!=="all");
+  $("fmtAll").setAttribute("aria-pressed",S.tourFormat==="all");
   $("fmtByes").setAttribute("aria-pressed",S.tourFormat==="byes");
+  if(odd){$("fmtQuali").textContent=`Top ${knockSize(n)} go through`;$("fmtAll").textContent=`All ${n} go through`}
   renderPer(T&&odd&&S.tourFormat!=="byes");
   $("tablesVal").textContent=S.tables;
   $("tablesMinus").disabled=S.tables<=1;
@@ -126,7 +128,7 @@ function renderLiveSetup(){
 }
 // Qualifying: how many matches each player plays, each choice with the matches per table it makes
 const qualiPer=n=>Toads.qualiPers(n).includes(S.qualiPer)?S.qualiPer:2;
-function tourMatches(n,per){const K=knockSize(n);return {quali:K<n?n*per/2:0,total:(K<n?n*per/2:0)+K-1}}
+function tourMatches(n,per){const K=knockSize(n), q=K<n?n*per/2:0;return {quali:q,total:q+(K<n&&S.tourFormat==="all"?n:K)-1}}
 const perTable=(total,tables)=>{const x=total/tables;return Number.isInteger(x)?`${x}`:`${Math.floor(x)}–${Math.ceil(x)}`};
 function renderPer(on){
   $("perRow").hidden=!on;if(!on)return;
@@ -160,6 +162,10 @@ function tourHint(n){
     return `${base} With ${n} players, ${b} player${b===1?"":"s"} picked at random get${b===1?"s":""} a bye and skip round 1. Byes only happen in round 1, so after that everyone plays every round.`+(n===3?" With 3 players that means the bye goes straight to the final.":"");
   }
   const per=qualiPer(n);
+  if(S.tourFormat==="all"){
+    const K2=K*2, b=K2-n;
+    return `${base} With ${n} players there's a qualifying round first: everyone plays ${per} match${per===1?"":"es"} against the players nearest them in the list${per%2?" (and the one straight across)":""}. Then all ${n} go into a seeded knockout of ${K2}, and the top ${b} in qualifying get${b===1?"s":""} a bye through round 1.`;
+  }
   return `${base} With ${n} players there's a qualifying round first: everyone plays ${per} match${per===1?"":"es"} against the players nearest them in the list${per%2?" (and the one straight across)":""}, then the top ${K} go into a seeded knockout.`;
 }
 function setupStart(){
@@ -313,14 +319,14 @@ function renderTours(){
 }
 // One line for a tournament card, e.g. "Qualifying · 3 of 9 played · 2 tables · code Y9KMJM"
 function tourLine(t){
-  const tour=Toads.buildTour(Array.from({length:t.players},(_,i)=>"p"+i),t.tables,t.format==="byes"?"byes":"quali",()=>0,t.per||2);
+  const tour=Toads.buildTour(Array.from({length:t.players},(_,i)=>"p"+i),t.tables,Toads.fmtOf(t.format),()=>0,t.per||2);
   const total=(tour.quali?tour.quali.matches.length:0)+tour.rounds.flat().filter(m=>!m.bye).length, played=t.played||0;
   const phase=t.status==="ended"?"Ended":t.champion?"Finished":tour.quali&&played<tour.quali.matches.length?"Qualifying":"Knockout";
   return `${phase} · ${played} of ${total} played · ${t.players} players · ${t.tables} table${t.tables===1?"":"s"} · code ${t.id}`;
 }
 // How many matches a tournament has: per round, in total, and per table (each match is 2 or 3 games)
 function matchPlan(t){
-  const tour=Toads.buildTour(Array.from({length:t.players},(_,i)=>"p"+i),t.tables,t.format==="byes"?"byes":"quali",()=>0,t.per||2);
+  const tour=Toads.buildTour(Array.from({length:t.players},(_,i)=>"p"+i),t.tables,Toads.fmtOf(t.format),()=>0,t.per||2);
   const rounds=[...(tour.quali?[["Qualifying",tour.quali.matches.length]]:[]),...tour.rounds.map((r,ri)=>[Toads.roundName(tour,ri),r.filter(m=>!m.bye).length])];
   const total=rounds.reduce((a,r)=>a+r[1],0), per=total/t.tables;
   return `<div class="plan"><span>${rounds.map(([n,k])=>`${esc(n)} <b>${k}</b>`).join(" · ")}</span>
@@ -535,7 +541,7 @@ function renderTV(){
   $("tvSwitch").hidden=!done;
   $("tvSwitch").textContent=quali?"Show the knockout":"Show qualifying";
   $("tvQuali").innerHTML=quali?qualiHTML(true):"";
-  $("tvBracket").innerHTML=quali?`<p class="tvlater">${done?`Qualifying is complete: the top ${t.quali.K} play the knockout,`:`Then the top ${t.quali.K} play a knockout:`} ${t.rounds.map((_,ri)=>roundName(ri).toLowerCase()).join(", ")}.</p>`:bracketHTML();
+  $("tvBracket").innerHTML=quali?`<p class="tvlater">${t.quali.all?`${done?"Qualifying is complete:":"Then"} all ${Toads.goThrough(t.quali)} play a knockout of ${t.quali.K}${Toads.byeCount(t.quali)?` (the top ${Toads.byeCount(t.quali)} get a bye)`:""}:`:done?`Qualifying is complete: the top ${t.quali.K} play the knockout,`:`Then the top ${t.quali.K} play a knockout:`} ${t.rounds.map((_,ri)=>roundName(ri).toLowerCase()).join(", ")}.</p>`:bracketHTML();
   fitTV();
 }
 // When a table gets a new match, call it out for 12 seconds ("Al v Bo → Garden"). Not on the first look.
@@ -713,7 +719,7 @@ function playersTab(t){
   const reg=(NET.players||[]).map(p=>p.name).filter(n=>!names.some(x=>nameKey(x)===nameKey(n))).sort((a,b)=>a.localeCompare(b));
   const opts=`<datalist id="replOptions">${back.map(n=>`<option value="${esc(n)}">already out</option>`).join("")}${reg.map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist>`;
   const dry=JSON.parse(JSON.stringify(t)), canAdd=Toads.addPlayer(dry,"\u0001"), quali=t.quali&&!Toads.qualiDone(t);
-  const add=canAdd.error?`<li class="padd"><span class="hint">+ Add a player: no bye is left in the knockout, so nobody can join now.</span></li>`
+  const add=canAdd.error?`<li class="padd"><span class="hint">+ Add a player: ${t.quali?"qualifying is over":"no bye is left in the knockout"}, so nobody can join now.</span></li>`
     :`<li class="padd"><span class="row"><input type="text" data-addp list="replOptions" maxlength="24" placeholder="+ Add a player" autocomplete="off" value="${esc(NET.addName||"")}"><button type="button" class="primary" data-addgo>Add</button></span>
       ${NET.addName?`<span class="hint">${quali?"They join qualifying: the matches still waiting are reshuffled so they play as many as everyone else.":`They take ${esc(canAdd.bye)}'s bye.`}</span>`:""}</li>`;
   const row=x=>{
@@ -1223,26 +1229,30 @@ function renderHub(){
   if(t.quali)$("quali").innerHTML=qualiHTML();
 }
 
+// "top 16 go through", or with everyone through "all 28 go through, top 4 get a bye"
+function throughText(q){const b=Toads.byeCount(q);return q.all?`all ${Toads.goThrough(q)} go through${b?`, top ${b} get${b===1?"s":""} a bye`:""}`:`top ${q.K} go through`}
 // Qualifying standings on the chalkboard; the top K are above the dashed cut line
 function qualiHTML(tv){
   const q=TOUR().quali, st=standings(), done=qualiDone();
   const played=q.matches.filter(m=>m.winner).length;
   // Underline what put a player below the one above when they won as many matches
   const dec=i=>{if(!i)return"";const a=st[i-1],b=st[i];if(a.w!==b.w||!b.pl)return"";return a.gw-a.gl!==b.gw-b.gl?"gd":a.avg!==b.avg?"avg":""};
-  const row=(r,i)=>{const d=dec(i);return `<tr class="${i<q.K?"in":""}${i===q.K-1?" cut":""}${!tv&&r.name===ME()?" me":""}"><td>${i+1}</td><td class="nm">${esc(r.label||r.name)}${r.out?` <span class="wd">withdrew</span>`:""}</td><td>${r.pl}</td><td>${r.w}</td><td${d==="gd"?' class="dec"':""}>${r.gw-r.gl>0?"+":""}${r.gw-r.gl}</td><td${d==="avg"?' class="dec"':""}>${r.toads?r.avg.toFixed(2):"–"}</td></tr>`};
+  // Everyone through: the cut line marks the byes instead
+  const inK=Toads.goThrough(q), cut=q.all?Toads.byeCount(q):q.K;
+  const row=(r,i)=>{const d=dec(i);return `<tr class="${i<inK?"in":""}${i===cut-1?" cut":""}${!tv&&r.name===ME()?" me":""}"><td>${i+1}</td><td class="nm">${esc(r.label||r.name)}${r.out?` <span class="wd">withdrew</span>`:""}</td><td>${r.pl}</td><td>${r.w}</td><td${d==="gd"?' class="dec"':""}>${r.gw-r.gl>0?"+":""}${r.gw-r.gl}</td><td${d==="avg"?' class="dec"':""}>${r.toads?r.avg.toFixed(2):"–"}</td></tr>`};
   // The TV is read from across the pub, so it spells the headings out in full
   const tvhead=`<thead><tr><th>Rank</th><th class="nm">Player</th><th>Matches<br>played</th><th>Matches<br>won</th><th>Games<br>won − lost</th><th>Points<br>per toad</th></tr></thead>`;
   const rows=st.map(row).join(""), thead=tv?tvhead:`<thead><tr><th>#</th><th class="nm">Player</th><th title="Matches played">Pl</th><th title="Matches won">W</th><th title="Games won minus lost">+/−</th><th title="Average per toad">Avg</th></tr></thead>`;
   // The TV screen shows the table in two halves side by side
-  if(tv){const h=Math.ceil(st.length/2);return `<div class="qhead"><h3>Qualifying</h3><span>${played} of ${q.matches.length} played · top ${q.K} go through</span></div>
+  if(tv){const h=Math.ceil(st.length/2);return `<div class="qhead"><h3>Qualifying</h3><span>${played} of ${q.matches.length} played · ${throughText(q)}</span></div>
     <div class="qsplit"><table class="qtab">${thead}<tbody>${st.slice(0,h).map(row).join("")}</tbody></table><table class="qtab">${thead}<tbody>${st.slice(h).map((r,i)=>row(r,i+h)).join("")}</tbody></table></div>
-    <p class="qnote tvqnote">Ranked by matches won, then games won − lost, then points per toad. Yellow names are through to the knockout. An underlined number is what split two players on the same wins.</p>`}
+    <p class="qnote tvqnote">Ranked by matches won, then games won − lost, then points per toad. ${q.all?`Everyone goes through to the knockout${Toads.byeCount(q)?"; those above the line get a bye in round 1":""}.`:"Yellow names are through to the knockout."} An underlined number is what split two players on the same wins.</p>`}
   const open=!S.qualiCollapsed;
-  const head=`<button type="button" class="qhead" id="qualiToggle" aria-expanded="${open}"><h3>Qualifying</h3><span>${done?`Complete · top ${q.K} go through`:`${played} of ${q.matches.length} matches played · top ${q.K} go through`}</span><i class="chev" aria-hidden="true"></i></button>`;
+  const head=`<button type="button" class="qhead" id="qualiToggle" aria-expanded="${open}"><h3>Qualifying</h3><span>${done?`Complete · ${throughText(q)}`:`${played} of ${q.matches.length} matches played · ${throughText(q)}`}</span><i class="chev" aria-hidden="true"></i></button>`;
   if(!open)return head;
   return `${head}
     <table class="qtab">${thead}<tbody>${rows}</tbody></table>
-    <p class="qnote">Ranked by matches won, then games +/−, then average per toad, then head-to-head. An underlined number is what separated two players on the same wins.</p>`;
+    <p class="qnote">Ranked by matches won, then games +/−, then average per toad, then head-to-head. An underlined number is what separated two players on the same wins.${q.all&&Toads.byeCount(q)?" Everyone goes through to the knockout; those above the line get a bye in round 1.":""}</p>`;
 }
 
 function bracketHTML(){
@@ -1427,7 +1437,7 @@ function renderWin(){
   }else if(m.winner&&S.focus.ri<0){
     const q=TOUR().quali, left=q.matches.filter(x=>!x.winner).length;
     $("winLabel").textContent="Qualifying match won";
-    $("winInfo").textContent=`Beats ${L.name===m.a?m.b:m.a} ${hi}–${lo}. `+(left?`${left} qualifying match${left===1?"":"es"} still to play. ${tname(m.table)} is free.`:`Qualifying is complete: the top ${q.K} go into the knockout.`);
+    $("winInfo").textContent=`Beats ${L.name===m.a?m.b:m.a} ${hi}–${lo}. `+(left?`${left} qualifying match${left===1?"":"es"} still to play. ${tname(m.table)} is free.`:(q.all?`Qualifying is complete: ${throughText(q)}.`:`Qualifying is complete: the top ${q.K} go into the knockout.`));
     A.textContent="Back to tables";A.onclick=goHub;
     B.hidden=true;
   }else if(m.winner){
@@ -1663,6 +1673,7 @@ $("modeSingle").addEventListener("click",()=>{S.mode=S.practice="single";render(
 $("modeTour").addEventListener("click",()=>{S.mode="tournament";render();if(NET.on)loadLiveList()});
 $("fmtQuali").addEventListener("click",()=>{S.tourFormat="quali";render()});
 $("fmtByes").addEventListener("click",()=>{S.tourFormat="byes";render()});
+$("fmtAll").addEventListener("click",()=>{S.tourFormat="all";render()});
 $("meSel").addEventListener("change",()=>{if(S.live){S.live.me=$("meSel").value||null;S.live.meCalled=undefined;save();render()}});
 $("soundOn").addEventListener("change",()=>{try{localStorage.setItem("toads31.sound",$("soundOn").checked?"on":"off")}catch(e){}if($("soundOn").checked)croak()});
 $("perSel").addEventListener("change",()=>{S.qualiPer=+$("perSel").value;save();render()});

@@ -64,6 +64,10 @@ function playerStats(g,name){
 const mk=(a,b,bye)=>({a,b,wa:0,wb:0,winner:bye?a:null,bye:!!bye,table:null,game:null});
 // Largest knockout size (2, 4, 8, 16, 32…) that fits the number of players
 const knockSize=n=>{let k=1;while(k*2<=n)k*=2;return k};
+// Smallest knockout size (2, 4, 8, 16, 32…) that holds the number of players
+const bracketSize=n=>{let k=1;while(k<n)k*=2;return k};
+// The format names a tournament can be built with; anything else is the default, "quali"
+const fmtOf=f=>f==="byes"||f==="all"?f:"quali";
 // Standard seeding: 1 v K, 2 v K-1… placed so seeds 1 and 2 can only meet in the final
 function seedOrder(K){let a=[1];while(a.length<K){const m=a.length*2+1;a=a.flatMap(x=>[x,m-x])}return a}
 
@@ -75,14 +79,18 @@ function seedOrder(K){let a=[1];while(a.length<K){const m=a.length*2+1;a=a.flatM
 // the nearest ones on either side, so everyone plays exactly `per` matches (2 by default: one each side; an odd
 // number adds the player straight across the circle, so needs an even number of players). The top K go into
 // a seeded knockout.
+// Format "all": the same qualifying round, then everyone goes through to a knockout rounded up to the next
+// 2/4/8/16… (28 players → 32). The qualifying table seeds the bracket and the spare slots are round-1 byes for
+// the top seeds (28 → 4 byes, for the top 4).
 // Each later match takes the winners of two matches above it, so the whole bracket exists from the start.
 // rand is Math.random unless a test passes its own.
 // How many qualifying matches each player can play: 1 to 6, fewer than the players, odd only with an even count
 const qualiPers=n=>Array.from({length:Math.max(0,Math.min(6,n-1))},(_,i)=>i+1).filter(m=>m%2===0||n%2===0);
 function buildTour(names,tables,format,rand=Math.random,per=2){
-  const n=names.length, K=knockSize(n), byes=K<n&&format==="byes", quali=K<n&&!byes;
+  const n=names.length, byes=knockSize(n)<n&&format==="byes", quali=knockSize(n)<n&&!byes, all=quali&&format==="all";
+  const K=all?bracketSize(n):knockSize(n);
   const r0=[];
-  if(quali)for(let j=0;j<K/2;j++)r0.push(mk(null,null));
+  if(quali)r0.push(...koFirst(K,all?n:K));
   else if(byes){
     const K2=K*2, b=K2-n, slots=K2/2, seeds=seedOrder(K2);
     const byeSlots=new Set(Array.from({length:b},(_,s)=>Math.floor(seeds.indexOf(s+1)/2)));
@@ -108,9 +116,16 @@ function buildTour(names,tables,format,rand=Math.random,per=2){
     }
     if(per%2)ordered.push(...names.slice(0,n/2).map((p,i)=>[p,names[i+n/2]]));
     q={matches:ordered.map(([a,b])=>({...mk(a,b),games:[]})),K,draw:names.slice(),per};
+    if(all)q.all=true;
   }
-  return {v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:byes?"byes":quali?"quali":"knockout"};
+  return {v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:byes?"byes":all?"all":quali?"quali":"knockout"};
 }
+// Round 1 of a knockout that qualifying fills: K slots for `n` qualifiers (n = K unless everyone goes through).
+// Seeds above n don't exist, so the seed they would have met gets a bye (only ever the top seeds).
+function koFirst(K,n){const seeds=seedOrder(K);return Array.from({length:K/2},(_,j)=>{const m=mk(null,null);if(seeds[2*j+1]>n)m.bye=true;return m})}
+// Format "all": how many go through and how many of them get a bye
+const goThrough=q=>q.all?q.draw.length:q.K;
+const byeCount=q=>q.all?q.K-q.draw.length:0;
 
 // Qualifying table, best first: matches won, then games won minus lost, then average per toad,
 // then the result between the two if they played each other, then draw order.
@@ -153,7 +168,8 @@ function settle(tour){
   if(q)walkovers(tour,q.matches);
   if(q){
     const done=qualiDone(tour), st=done?standings(tour):null, seeds=seedOrder(q.K);
-    R[0].forEach((m,j)=>seat(tour,m,done?st[seeds[2*j]-1].place:null,done?st[seeds[2*j+1]-1].place:null));
+    const at=s=>done&&st[s-1]?st[s-1].place:null;
+    R[0].forEach((m,j)=>{seat(tour,m,at(seeds[2*j]),m.bye?null:at(seeds[2*j+1]));if(m.bye)m.winner=m.a});
   }
   walkovers(tour,R[0]);
   const won=m=>m.winner?placeOf(m,m.winner):null;
@@ -262,12 +278,14 @@ function activeNames(tour){
 // A v B becomes A v New and New v B, so everyone still plays the same number of matches. If too few matches are
 // waiting, the newcomer plays others directly and those players get an extra match (listed in extra).
 // The knockout size follows the new number of players (e.g. 7 → 8 players: all 8 go through).
-// Knockout: the newcomer takes a round-1 bye whose next match hasn't started; with none left, they can't join.
+// Knockout (no qualifying): the newcomer takes a round-1 bye whose next match hasn't started; with none left,
+// they can't join. Once qualifying is over nobody can join (the qualifying table decides the whole bracket).
 function addPlayer(tour,name){
   const q=tour.quali, names=everyone(tour);
   const key=s=>String(s).toLowerCase();
   if(names.some(n=>key(n)===key(name)))return {error:`${name} is already in this tournament`};
   if(q&&!qualiDone(tour))return addToQuali(tour,name);
+  if(q)return {error:`Qualifying is over, so ${name} can't join now`};
   const R=tour.rounds;
   const j=R.length>1?R[0].findIndex((m,j)=>{const nx=R[1][Math.floor(j/2)];return m.bye&&!nx.game&&!nx.winner}):-1;
   if(j<0)return {error:`There's no bye left in the knockout, so ${name} can't join now`};
@@ -297,10 +315,10 @@ function addToQuali(tour,name){
   const pool=q.draw.filter(p=>!out.includes(p)&&!met.has(holder(tour,p))).sort((x,y)=>count(holder(tour,x))-count(holder(tour,y)));
   while(need>0&&pool.length){const p=pool.shift(), h=holder(tour,p), nm={...mk(name,h),games:[]};if(h!==p)nm.as={[h]:p};q.matches.push(nm);extra.push(h);need--}
   q.draw.push(name);tour.n++;
-  const K=knockSize(tour.n);
-  if(K!==q.K){
+  const K=q.all?bracketSize(tour.n):knockSize(tour.n);
+  if(K!==q.K||q.all){
     q.K=K;
-    const rounds=[Array.from({length:K/2},()=>mk(null,null))];
+    const rounds=[koFirst(K,q.all?tour.n:K)];
     while(rounds[rounds.length-1].length>1)rounds.push(Array.from({length:rounds[rounds.length-1].length/2},()=>mk(null,null)));
     tour.rounds=rounds;
   }
@@ -457,6 +475,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,bracketSize,fmtOf,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

@@ -46,7 +46,7 @@ export async function createTournament(db, table, input, now = new Date()) {
   const per = b.per === undefined ? 2 : b.per;
   if (!Toads.qualiPers(players.length).concat(2).includes(per))
     return { status: "invalid", error: "per must be a number of qualifying matches that works for these players" };
-  const tour = Toads.buildTour(players, b.tables, b.format === "byes" ? "byes" : "quali", undefined, per);
+  const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per);
   if (b.first > 1) tour.first = b.first;
   Toads.settle(tour); Toads.assignTables(tour);
   const created = now.toISOString();
@@ -399,7 +399,7 @@ export async function restartTournament(db, table, id, input) {
   const keepGames = !!(input || {}).keepGames;
   const r = await mutate(db, table, id, (item, tour) => {
     // Replacements play under their own names from the new draw
-    const fresh = Toads.buildTour(drawOrder(item, tour).map(p => (tour.subs && tour.subs[p]) || p), tour.tables, tour.format === "byes" ? "byes" : "quali", undefined, tour.quali ? tour.quali.per || 2 : 2);
+    const fresh = Toads.buildTour(drawOrder(item, tour).map(p => (tour.subs && tour.subs[p]) || p), tour.tables, Toads.fmtOf(tour.format), undefined, tour.quali ? tour.quali.per || 2 : 2);
     if (tour.names) fresh.names = tour.names;
     if (tour.off) fresh.off = tour.off.filter(k => k < fresh.tables);
     Toads.settle(fresh); Toads.assignTables(fresh);

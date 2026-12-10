@@ -140,21 +140,29 @@ function renderPer(on){
   const f=freeP(n);$("freeRow").hidden=!f;
   if(f)$("freeSel").innerHTML=S.players.map(p=>`<option${p===f?" selected":""}>${esc(p)}</option>`).join("");
 }
+// Random byes: who gets them, drawn at random once so the preview shows the draw that will be used.
+// Drawn again when the players change or the list is shuffled.
+function luckyP(n){
+  const K=knockSize(n), b=K*2-n;
+  if(S.tourFormat!=="byes"||K===n)return null;
+  const ok=Array.isArray(S.lucky)&&S.lucky.length===b&&new Set(S.lucky).size===b&&S.lucky.every(p=>S.players.includes(p));
+  if(!ok){const pool=S.players.slice();for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}S.lucky=pool.slice(0,b)}
+  return S.lucky;
+}
 // Who goes straight through (1 qualifying match each, odd number of players): the organiser's pick, else the last
 const freeP=n=>Toads.freeOf(S.players,qualiPer(n),S.freeP);
 // The matches the draw makes with the list as it stands, so the organiser can shuffle before starting
 function renderDrawPreview(T,n){
   $("drawPrev").hidden=!(T&&n>=3);if($("drawPrev").hidden)return;
   const K=knockSize(n);
-  if(K<n&&S.tourFormat==="byes"){$("drawPrevSum").textContent="byes are drawn at random when you start";$("drawPrevBody").innerHTML="";return}
-  const t=buildTour(S.players.slice(),S.tables,S.tourFormat,()=>0,qualiPer(n),freeP(n)), vs=m=>`<li>${esc(m.a)} v ${esc(m.b)}</li>`;
+  const t=buildTour(S.players.slice(),S.tables,S.tourFormat,()=>0,qualiPer(n),freeP(n),luckyP(n)), vs=m=>`<li>${esc(m.a)} v ${esc(m.b)}</li>`;
   if(t.quali){
     $("drawPrevSum").textContent=`${t.quali.matches.length} qualifying matches`;
     $("drawPrevBody").innerHTML=`<ol>${t.quali.matches.map(vs).join("")}</ol>`+(t.quali.free?`<p class="hint">${esc(t.quali.free)} goes straight through.</p>`:"");
   }else{
     const r0=t.rounds[0];
     $("drawPrevSum").textContent=`${Toads.roundName(t,0)}: ${r0.length} match${r0.length===1?"":"es"}`;
-    $("drawPrevBody").innerHTML=`<ol>${r0.map(m=>m.bye?`<li>${esc(m.a)}: bye</li>`:vs(m)).join("")}</ol>`;
+    $("drawPrevBody").innerHTML=`<ol>${r0.map(m=>m.bye?`<li>${esc(m.a)}: bye</li>`:vs(m)).join("")}</ol>`+(t.format==="byes"?`<p class="hint">The byes were drawn at random. Shuffle the list to draw again.</p>`:"");
   }
 }
 function tourHint(n){
@@ -879,7 +887,7 @@ async function createLive(){
   const name=$("liveName").value.replace(/\s+/g," ").trim();
   if(!name){NET.liveMsg="Give the tournament a name.";render();return}
   NET.liveMsg="Creating the tournament…";render();
-  const r=await ToadsApi.tour("POST","",{name,venue:S.venue||null,players:S.players.slice(),tables:S.tables,first:S.liveFirst||1,format:S.tourFormat,per:qualiPer(S.players.length),free:freeP(S.players.length)},"required");
+  const r=await ToadsApi.tour("POST","",{name,venue:S.venue||null,players:S.players.slice(),tables:S.tables,first:S.liveFirst||1,format:S.tourFormat,per:qualiPer(S.players.length),free:freeP(S.players.length),lucky:luckyP(S.players.length)},"required");
   if(r.status===201&&r.data){
     S.live={id:r.data.tournament.id,mine:{},queue:[]};liveTake(r.data.tournament);
     NET.liveMsg="";NET.liveNote="Share the link or QR code so others can follow. Tap a table to score it.";NET.shareOpen=true;
@@ -1513,7 +1521,7 @@ function columns(final,winner,g=G(),wins=matchWins,from=1){
 /* ---------- actions ---------- */
 function goHub(){S.last=null;S.focus=null;S.ord=null;S.stage="bracket";render()}
 function startTournament(){
-  S.tour=buildTour(S.players.slice(),S.tables,S.tourFormat,undefined,qualiPer(S.players.length),freeP(S.players.length));settle();goHub();
+  S.tour=buildTour(S.players.slice(),S.tables,S.tourFormat,undefined,qualiPer(S.players.length),freeP(S.players.length),luckyP(S.players.length));settle();goHub();
 }
 // Before every game: one toad each, closest to the hole throws first
 function askOrder(players){
@@ -1886,7 +1894,7 @@ if(NET.on){
   $("statsConfirmNo").addEventListener("click",()=>{$("statsConfirm").hidden=true;NET.onConfirm=null});
   $("statsConfirmYes").addEventListener("click",()=>{$("statsConfirm").hidden=true;const f=NET.onConfirm;NET.onConfirm=null;if(f)f()});
 }
-$("shuffleBtn").addEventListener("click",()=>{const a=S.players;for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}render()});
+$("shuffleBtn").addEventListener("click",()=>{const a=S.players;for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}S.lucky=null;render()});
 $("startBtn").addEventListener("click",()=>S.mode==="tournament"?(liveCreating()?createLive():startTournament()):(S.tour=null,S.pm=null,S.pmTo=null,askOrder(S.mode==="duo"?S.teams.map(t=>t.name.trim()):S.players.slice())));
 $("pickGrid").addEventListener("click",e=>{const b=e.target.closest("button[data-p]");if(!b)return;
   const o=S.ord;if(o.pending.length===2){o.order=[b.dataset.p,o.pending.find(p=>p!==b.dataset.p)];render();return}

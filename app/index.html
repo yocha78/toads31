@@ -101,6 +101,10 @@
       <select id="perSel"></select>
       <span class="hint" id="perHint"></span>
     </div>
+    <div class="stepper" id="freeRow" hidden>
+      <label for="freeSel"><b>Goes straight through</b> <span class="hint">(no qualifying match, seeded just below the byes)</span></label>
+      <select id="freeSel"></select>
+    </div>
     <div class="stepper" id="tablesRow" hidden>
       <span><b>Tables available</b><br><span class="hint">Matches run side by side, one per table.</span></span>
       <div class="step">
@@ -417,7 +421,7 @@
     <button class="ghost" id="undoWinBtn">Undo winning throw</button>
   </section>
   <p class="hint" id="syncNote" style="text-align:center" aria-live="polite" hidden></p>
-  <p class="hint" id="verLine" style="text-align:center">Version 10 Dec 2026 · New format: everyone goes through, top qualifiers get byes</p>
+  <p class="hint" id="verLine" style="text-align:center">Version 10 Dec 2026 · One qualifying match each works with odd numbers too</p>
 </div>
 
 <!-- TV SCREEN (#tv-<code>): one tournament for a big screen in the pub -->

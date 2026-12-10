@@ -84,9 +84,13 @@ function seedOrder(K){let a=[1];while(a.length<K){const m=a.length*2+1;a=a.flatM
 // the top seeds (28 → 4 byes, for the top 4).
 // Each later match takes the winners of two matches above it, so the whole bracket exists from the start.
 // rand is Math.random unless a test passes its own.
-// How many qualifying matches each player can play: 1 to 6, fewer than the players, odd only with an even count
-const qualiPers=n=>Array.from({length:Math.max(0,Math.min(6,n-1))},(_,i)=>i+1).filter(m=>m%2===0||n%2===0);
-function buildTour(names,tables,format,rand=Math.random,per=2){
+// How many qualifying matches each player can play: 1 to 6, fewer than the players, odd only with an even count,
+// except 1 with an odd count: then one player (`free`, the organiser's pick, else the last in the list) plays no
+// qualifying match and goes straight through, seeded just below the byes (the top seed when there are none).
+const qualiPers=n=>Array.from({length:Math.max(0,Math.min(6,n-1))},(_,i)=>i+1).filter(m=>m%2===0||n%2===0||m===1);
+// The player who goes straight through: only with 1 qualifying match each and an odd number of players
+const freeOf=(names,per,free)=>per===1&&names.length%2?(names.includes(free)?free:names[names.length-1]):null;
+function buildTour(names,tables,format,rand=Math.random,per=2,free=null){
   const n=names.length, byes=knockSize(n)<n&&format==="byes", quali=knockSize(n)<n&&!byes, all=quali&&format==="all";
   const K=all?bracketSize(n):knockSize(n);
   const r0=[];
@@ -114,9 +118,11 @@ function buildTour(names,tables,format,rand=Math.random,per=2){
       const edges=names.map((p,i)=>[p,names[(i+d)%n],i]);
       ordered.push(...edges.filter(e=>e[2]%2===0),...edges.filter(e=>e[2]%2===1));
     }
-    if(per%2)ordered.push(...names.slice(0,n/2).map((p,i)=>[p,names[i+n/2]]));
+    const f=freeOf(names,per,free), P=names.filter(p=>p!==f);
+    if(per%2)ordered.push(...P.slice(0,P.length/2).map((p,i)=>[p,P[i+P.length/2]]));
     q={matches:ordered.map(([a,b])=>({...mk(a,b),games:[]})),K,draw:names.slice(),per};
     if(all)q.all=true;
+    if(f)q.free=f;
   }
   return {v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:byes?"byes":all?"all":quali?"quali":"knockout"};
 }
@@ -134,7 +140,8 @@ function standings(tour){
   // One row per place in the draw: a replacement carries on the results of the player they replaced.
   // Once a place has played all its qualifying matches, its row keeps the name of whoever played them, so a
   // replacement made later (for the knockout) doesn't rename the qualifying table.
-  const row=Object.fromEntries(q.draw.map((p,i)=>{const name=qualiName(tour,p);return [p,{name,place:p,label:name===p?name:`${name} (${p} replacement)`,idx:i,pl:0,w:0,gw:0,gl:0,pts:0,toads:0}]}));
+  // The player who went straight through isn't ranked: they're seeded just below the byes (see settle)
+  const row=Object.fromEntries(q.draw.filter(p=>p!==q.free).map((p,i)=>{const name=qualiName(tour,p);return [p,{name,place:p,label:name===p?name:`${name} (${p} replacement)`,idx:i,pl:0,w:0,gw:0,gl:0,pts:0,toads:0}]}));
   for(const m of q.matches){
     for(const g of m.games||[])for(const [p,v] of Object.entries(g)){const r=row[placeOf(m,p)];if(r){r.pts+=v.pts;r.toads+=v.toads}}
     if(!m.winner)continue;
@@ -168,7 +175,10 @@ function settle(tour){
   if(q)walkovers(tour,q.matches);
   if(q){
     const done=qualiDone(tour), st=done?standings(tour):null, seeds=seedOrder(q.K);
-    const at=s=>done&&st[s-1]?st[s-1].place:null;
+    // Seeds in order: the qualifying table, with the player who went straight through just below the byes
+    const ord=done?st.map(r=>r.place):[];
+    if(done&&q.free)ord.splice(byeCount(q),0,q.free);
+    const at=s=>ord[s-1]||null;
     R[0].forEach((m,j)=>{seat(tour,m,at(seeds[2*j]),m.bye?null:at(seeds[2*j+1]));if(m.bye)m.winner=m.a});
   }
   walkovers(tour,R[0]);
@@ -295,6 +305,13 @@ function addPlayer(tour,name){
 }
 function addToQuali(tour,name){
   const q=tour.quali, out=tour.out||[], per=q.per||2;
+  // One match each: the newcomer plays whoever was going straight through, or goes straight through themselves
+  if(per===1){
+    let free=false;
+    if(q.free){const h=holder(tour,q.free), nm={...mk(h,name),games:[]};if(h!==q.free)nm.as={[h]:q.free};q.matches.push(nm);delete q.free}
+    else{q.free=name;free=true}
+    return grow(tour,name,{ok:true,extra:[],free});
+  }
   const waiting=m=>!m.winner&&!m.game&&m.table==null;
   // Waiting matches, each player at most once, so the newcomer meets nobody twice
   const met=new Set(), split=[];
@@ -314,6 +331,11 @@ function addToQuali(tour,name){
   let need=per-split.length*2;
   const pool=q.draw.filter(p=>!out.includes(p)&&!met.has(holder(tour,p))).sort((x,y)=>count(holder(tour,x))-count(holder(tour,y)));
   while(need>0&&pool.length){const p=pool.shift(), h=holder(tour,p), nm={...mk(name,h),games:[]};if(h!==p)nm.as={[h]:p};q.matches.push(nm);extra.push(h);need--}
+  return grow(tour,name,{ok:true,extra});
+}
+// The newcomer's place in the draw, and the knockout resized for the new count
+function grow(tour,name,res){
+  const q=tour.quali;
   q.draw.push(name);tour.n++;
   const K=q.all?bracketSize(tour.n):knockSize(tour.n);
   if(K!==q.K||q.all){
@@ -323,7 +345,7 @@ function addToQuali(tour,name){
     tour.rounds=rounds;
   }
   settle(tour);assignTables(tour);
-  return {ok:true,extra};
+  return res;
 }
 // Names no longer playing (removed, beaten in the knockout, or replaced): one can come back in someone's place
 function outPlayers(tour){const on=new Set(activeNames(tour));return everyone(tour).filter(n=>!on.has(n))}
@@ -475,6 +497,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,bracketSize,fmtOf,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,bracketSize,fmtOf,freeOf,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

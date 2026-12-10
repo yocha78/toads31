@@ -184,7 +184,7 @@ test("qualifying round: everyone plays 2 matches, top K are seeded into the knoc
 });
 
 test("qualifying: the organiser picks how many matches each player plays",()=>{
-  assert.deepEqual(T.qualiPers(7),[2,4,6]);
+  assert.deepEqual(T.qualiPers(7),[1,2,4,6]);
   assert.deepEqual(T.qualiPers(6),[1,2,3,4,5]);
   assert.deepEqual(T.qualiPers(26),[1,2,3,4,5,6]);
   for(const [n,per] of [[7,4],[7,6],[6,1],[6,3],[6,5],[26,3],[26,6],[12,4]]){
@@ -382,4 +382,35 @@ test("format all: a late player during qualifying resizes the byes; plays to a c
   }
   assert.ok(t.champion);
   assert.equal(T.buildTour(names(8),2,"all").format,"knockout","a full bracket needs no qualifying");
+});
+
+test("1 qualifying match each with an odd number: the picked player goes straight through, just below the byes",()=>{
+  assert.ok(T.qualiPers(27).includes(1));assert.ok(!T.qualiPers(27).includes(3));
+  const t=T.buildTour(names(27),4,"all",undefined,1,"P5");T.settle(t);
+  assert.equal(t.quali.free,"P5");assert.equal(t.quali.matches.length,13);
+  assert.ok(t.quali.matches.every(m=>m.a!=="P5"&&m.b!=="P5"));
+  const seen=t.quali.matches.flatMap(m=>[m.a,m.b]);assert.equal(new Set(seen).size,26);
+  for(const m of t.quali.matches)winMatch(t,m,m.a);
+  T.settle(t);
+  assert.equal(T.standings(t).length,26,"the free player isn't ranked");
+  const seeds=T.seedOrder(32), r0=t.rounds[0];
+  assert.equal(r0.filter(m=>m.bye).length,5);
+  const j=r0.findIndex(m=>m.a==="P5"||m.b==="P5"), m=r0[j];
+  assert.ok(!m.bye,"no bye for the free player");
+  assert.equal(seeds[2*j+(m.a==="P5"?0:1)],6,"seed 6: just below the 5 byes");
+  assert.equal(new Set(r0.flatMap(m=>[m.a,m.b]).filter(Boolean)).size,27);
+  // top-16 format: no byes, so they're the top seed
+  const u=T.buildTour(names(27),4,"quali",undefined,1);T.settle(u);
+  assert.equal(u.quali.free,"P27","default: the last player");
+  for(const m of u.quali.matches)winMatch(u,m,m.a);T.settle(u);
+  assert.equal(u.rounds[0][0].a,"P27");
+});
+
+test("1 match each: a late player plays the one going straight through, or goes straight through",()=>{
+  const t=T.buildTour(names(7),2,"quali",undefined,1);T.settle(t);
+  assert.equal(t.quali.free,"P7");
+  const r=T.addPlayer(t,"Gus");assert.ok(r.ok);assert.ok(!r.free);
+  assert.equal(t.quali.free,undefined);assert.ok(t.quali.matches.some(m=>m.a==="P7"&&m.b==="Gus"));
+  assert.equal(t.quali.K,8);
+  const r2=T.addPlayer(t,"Hal");assert.ok(r2.free);assert.equal(t.quali.free,"Hal");
 });

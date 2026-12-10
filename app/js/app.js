@@ -158,10 +158,12 @@ function renderDrawPreview(T,n){
   const t=buildTour(S.players.slice(),S.tables,S.tourFormat,()=>0,qualiPer(n),freeP(n),luckyP(n)), vs=m=>`<li>${esc(m.a)} v ${esc(m.b)}</li>`;
   if(t.quali){
     $("drawPrevSum").textContent=`${t.quali.matches.length} qualifying matches`;
-    $("drawPrevBody").innerHTML=`<ol>${t.quali.matches.map(vs).join("")}</ol>`+(t.quali.free?`<p class="hint">${esc(t.quali.free)} goes straight through.</p>`:"");
+    $("drawPrevBody").innerHTML=`<ol>${t.quali.matches.map(vs).join("")}</ol>`+(t.quali.free?`<p class="hint">${esc(t.quali.free)} goes straight through.</p>`:"")
+      +`<p class="hint">Then ${t.quali.all?`all ${n} play a knockout of ${t.quali.K}${Toads.byeCount(t.quali)?`, and the top ${Toads.byeCount(t.quali)} in qualifying get a bye`:""}`:`the top ${t.quali.K} play a seeded knockout`}. Who meets whom depends on the qualifying table.</p>`;
   }else{
     const r0=t.rounds[0];
-    $("drawPrevSum").textContent=`${Toads.roundName(t,0)}: ${r0.length} match${r0.length===1?"":"es"}`;
+    const pl=r0.filter(m=>!m.bye).length, by=r0.length-pl;
+    $("drawPrevSum").textContent=`${Toads.roundName(t,0)}: ${pl} match${pl===1?"":"es"}${by?`, ${by} bye${by===1?"":"s"}`:""}`;
     $("drawPrevBody").innerHTML=`<ol>${r0.map(m=>m.bye?`<li>${esc(m.a)}: bye</li>`:vs(m)).join("")}</ol>`+(t.format==="byes"?`<p class="hint">The byes were drawn at random. Shuffle the list to draw again.</p>`:"");
   }
 }

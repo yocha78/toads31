@@ -315,7 +315,7 @@ test("a late player who makes a power of two grows the knockout; with nothing wa
   const t=T.buildTour(names(7),3,"quali");T.settle(t);
   for(const m of t.quali.matches)winMatch(t,m,m.a);
   // qualifying finished: P8 is too late
-  assert.match(T.addPlayer(t,"P8").error,/no bye/);
+  assert.match(T.addPlayer(t,"P8").error,/Qualifying is over/);
   const u=T.buildTour(names(7),3,"quali");T.settle(u);
   for(const m of u.quali.matches.slice(0,-1))winMatch(u,m,m.a);
   u.quali.matches.at(-1).table=0; // the last match is called to a table: nothing waits
@@ -339,4 +339,47 @@ test("a late player takes a knockout bye, only while the bye player's next match
   assert.match(T.addPlayer(t,"Hal").error,/no bye left/);
   const k=T.buildTour(names(4),2,"knockout");T.settle(k);
   assert.match(T.addPlayer(k,"Hal").error,/no bye left/);
+});
+
+test("format all: everyone goes through, byes for the top seeds (28 players → 32, 4 byes)",()=>{
+  const t=T.buildTour(names(28),4,"all");T.settle(t);T.assignTables(t);
+  assert.equal(t.format,"all");assert.equal(t.quali.K,32);assert.ok(t.quali.all);
+  assert.equal(T.goThrough(t.quali),28);assert.equal(T.byeCount(t.quali),4);
+  assert.equal(t.rounds.length,5);assert.equal(t.rounds[0].length,16);
+  assert.equal(t.rounds[0].filter(m=>m.bye).length,4);
+  assert.ok(t.rounds[0].every(m=>!m.a&&!m.winner),"nobody seated before qualifying is over");
+  // play qualifying: lower draw number always wins
+  for(let guard=0;guard<500&&!T.qualiDone(t);guard++){
+    const m=t.quali.matches.find(m=>!m.winner);
+    winMatch(t,m,+m.a.slice(1)<+m.b.slice(1)?m.a:m.b);T.settle(t);T.assignTables(t);
+  }
+  assert.ok(T.qualiDone(t));
+  const st=T.standings(t), seeds=T.seedOrder(32);
+  const r0=t.rounds[0], seated=r0.flatMap(m=>[m.a,m.b]).filter(Boolean);
+  assert.equal(new Set(seated).size,28,"all 28 in the knockout, once each");
+  r0.forEach((m,j)=>{
+    assert.equal(m.a,st[seeds[2*j]-1].name);
+    if(m.bye){assert.ok(seeds[2*j]<=4);assert.equal(m.b,null);assert.equal(m.winner,m.a)}
+    else{assert.equal(m.b,st[seeds[2*j+1]-1].name);assert.equal(m.winner,null)}
+  });
+  // the bye players wait in round 2 for their round-1 opponents' winners
+  const top=r0.find(m=>m.bye&&m.a===st[0].name), j=r0.indexOf(top), nx=t.rounds[1][Math.floor(j/2)];
+  assert.equal(nx.a,st[0].name);assert.equal(nx.b,null);
+  const other=r0[j^1];winMatch(t,other,other.a);T.settle(t);
+  assert.equal(nx.b,other.a);
+  // nobody can join once qualifying is over
+  assert.match(T.addPlayer(t,"Late").error,/Qualifying is over/);
+});
+
+test("format all: a late player during qualifying resizes the byes; plays to a champion",()=>{
+  const t=T.buildTour(names(6),2,"all");T.settle(t);
+  assert.equal(t.quali.K,8);assert.equal(T.byeCount(t.quali),2);
+  assert.ok(T.addPlayer(t,"Gus").ok);
+  assert.equal(t.quali.K,8);assert.equal(T.byeCount(t.quali),1);assert.equal(t.rounds[0].filter(m=>m.bye).length,1);
+  for(let guard=0;guard<500&&!t.champion;guard++){
+    const m=T.allMatches(t).map(x=>x.m).find(m=>m.a&&m.b&&!m.winner);
+    winMatch(t,m,m.a);T.settle(t);T.assignTables(t);
+  }
+  assert.ok(t.champion);
+  assert.equal(T.buildTour(names(8),2,"all").format,"knockout","a full bracket needs no qualifying");
 });

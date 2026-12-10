@@ -91,9 +91,10 @@
       <ul id="liveList"></ul>
     </div>
     <p class="hint" id="modeHint"></p>
-    <div class="seg seg2" id="formatRow" role="group" aria-label="Tournament format" hidden>
+    <div class="seg" id="formatRow" role="group" aria-label="Tournament format" hidden>
       <button type="button" id="fmtQuali" aria-pressed="true">Qualifying round</button>
-      <button type="button" id="fmtByes" aria-pressed="false">Byes</button>
+      <button type="button" id="fmtAll" aria-pressed="false">Qualifying, all through</button>
+      <button type="button" id="fmtByes" aria-pressed="false">Random byes</button>
     </div>
     <div class="stepper" id="perRow" hidden>
       <label for="perSel"><b>Qualifying matches each</b> <span class="hint">(matches per table)</span></label>
@@ -416,7 +417,7 @@
     <button class="ghost" id="undoWinBtn">Undo winning throw</button>
   </section>
   <p class="hint" id="syncNote" style="text-align:center" aria-live="polite" hidden></p>
-  <p class="hint" id="verLine" style="text-align:center">Version 9 Dec 2026 · A table QR code always opens its own table</p>
+  <p class="hint" id="verLine" style="text-align:center">Version 10 Dec 2026 · New format: everyone goes through, top qualifiers get byes</p>
 </div>
 
 <!-- TV SCREEN (#tv-<code>): one tournament for a big screen in the pub -->

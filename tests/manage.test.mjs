@@ -199,6 +199,25 @@ test("qualifying matches per player: chosen at the start, checked, and kept by a
   assert.equal((await tour()).quali.per, 4);
 });
 
+test("formats sent at the start are kept by a restart: everyone through, straight-through player, previewed byes", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const seven = ["Al", "Bo", "Cy", "Di", "Ed", "Fi", "Gus"];
+  const tourOf = async id => (await call(h, "GET /tournaments/{id}", { id })).body.tournament.tour;
+  const restart = id => call(h, "POST /tournaments/{id}/restart", { id, token: org, body: {} });
+  const a = (await create(h, { players: seven, format: "all", per: 1, free: "Cy" })).body.tournament;
+  assert.equal((await create(h, { players: seven, per: 1, free: "Zed" })).status, 400);
+  for (const _ of [0, 1]) {
+    const v = await tourOf(a.id);
+    assert.equal(v.format, "all"); assert.equal(v.quali.free, "Cy"); assert.equal(v.quali.matches.length, 3);
+    assert.equal((await restart(a.id)).status, 200);
+  }
+  const b = (await create(h, { players: seven, format: "byes", lucky: ["Bo"] })).body.tournament;
+  for (const _ of [0, 1]) {
+    assert.deepEqual((await tourOf(b.id)).rounds[0].filter(m => m.bye).map(m => m.a), ["Bo"]);
+    assert.equal((await restart(b.id)).status, 200);
+  }
+});
+
 test("a player withdraws and a result is corrected, by the organiser only", async () => {
   const { h } = setup(), org = await orgToken(h);
   const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di"] })).body.tournament;

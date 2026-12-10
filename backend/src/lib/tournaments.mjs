@@ -49,7 +49,9 @@ export async function createTournament(db, table, input, now = new Date()) {
   // With 1 match each and an odd number, who goes straight through (else the last player)
   const free = b.free == null ? null : cleanName(b.free, 24);
   if (b.free != null && !players.includes(free)) return { status: "invalid", error: "free must be one of the players" };
-  const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per, free);
+  // Random byes: the players the organiser's preview drew for the byes (else drawn here)
+  const lucky = Array.isArray(b.lucky) ? b.lucky.map(p => cleanName(p, 24)) : null;
+  const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per, free, lucky);
   if (b.first > 1) tour.first = b.first;
   Toads.settle(tour); Toads.assignTables(tour);
   const created = now.toISOString();
@@ -402,7 +404,8 @@ export async function restartTournament(db, table, id, input) {
   const keepGames = !!(input || {}).keepGames;
   const r = await mutate(db, table, id, (item, tour) => {
     // Replacements play under their own names from the new draw
-    const fresh = Toads.buildTour(drawOrder(item, tour).map(p => (tour.subs && tour.subs[p]) || p), tour.tables, Toads.fmtOf(tour.format), undefined, tour.quali ? tour.quali.per || 2 : 2, tour.quali && tour.quali.free ? Toads.holder(tour, tour.quali.free) : null);
+    const fresh = Toads.buildTour(drawOrder(item, tour).map(p => (tour.subs && tour.subs[p]) || p), tour.tables, Toads.fmtOf(tour.format), undefined, tour.quali ? tour.quali.per || 2 : 2, tour.quali && tour.quali.free ? Toads.holder(tour, tour.quali.free) : null,
+      tour.format === "byes" ? tour.rounds[0].filter(m => m.bye).map(m => Toads.holder(tour, Toads.placeOf(m, m.a))) : null);
     if (tour.names) fresh.names = tour.names;
     if (tour.off) fresh.off = tour.off.filter(k => k < fresh.tables);
     Toads.settle(fresh); Toads.assignTables(fresh);

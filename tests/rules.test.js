@@ -414,3 +414,10 @@ test("1 match each: a late player plays the one going straight through, or goes 
   assert.equal(t.quali.K,8);
   const r2=T.addPlayer(t,"Hal");assert.ok(r2.free);assert.equal(t.quali.free,"Hal");
 });
+
+test("random byes: a draw picked earlier (the setup preview) is the one used",()=>{
+  const t=T.buildTour(names(6),2,"byes",undefined,2,null,["P4","P6"]);
+  assert.deepEqual(t.rounds[0].filter(m=>m.bye).map(m=>m.a).sort(),["P4","P6"]);
+  const u=T.buildTour(names(6),2,"byes",()=>0,2,null,["P4","Nobody"]);
+  assert.equal(u.rounds[0].filter(m=>m.bye).length,2,"an invalid pick falls back to a random draw");
+});

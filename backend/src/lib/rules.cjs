@@ -90,7 +90,8 @@ function seedOrder(K){let a=[1];while(a.length<K){const m=a.length*2+1;a=a.flatM
 const qualiPers=n=>Array.from({length:Math.max(0,Math.min(6,n-1))},(_,i)=>i+1).filter(m=>m%2===0||n%2===0||m===1);
 // The player who goes straight through: only with 1 qualifying match each and an odd number of players
 const freeOf=(names,per,free)=>per===1&&names.length%2?(names.includes(free)?free:names[names.length-1]):null;
-function buildTour(names,tables,format,rand=Math.random,per=2,free=null){
+// lucky: the players to get the byes in format "byes" (e.g. drawn earlier for a preview); random otherwise
+function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=null){
   const n=names.length, byes=knockSize(n)<n&&format==="byes", quali=knockSize(n)<n&&!byes, all=quali&&format==="all";
   const K=all?bracketSize(n):knockSize(n);
   const r0=[];
@@ -99,8 +100,9 @@ function buildTour(names,tables,format,rand=Math.random,per=2,free=null){
     const K2=K*2, b=K2-n, slots=K2/2, seeds=seedOrder(K2);
     const byeSlots=new Set(Array.from({length:b},(_,s)=>Math.floor(seeds.indexOf(s+1)/2)));
     const pool=names.slice();for(let i=pool.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
-    const lucky=new Set(pool.slice(0,b));
-    const byeP=names.filter(p=>lucky.has(p)), rest=names.filter(p=>!lucky.has(p));
+    const ok=Array.isArray(lucky)&&new Set(lucky).size===b&&lucky.every(p=>names.includes(p));
+    const L=new Set(ok?lucky:pool.slice(0,b));
+    const byeP=names.filter(p=>L.has(p)), rest=names.filter(p=>!L.has(p));
     for(let j=0;j<slots;j++)r0.push(byeSlots.has(j)?mk(byeP.shift(),null,true):mk(rest.shift(),rest.shift()));
   }
   else for(let i=0;i<n;i+=2)r0.push(i+1<n?mk(names[i],names[i+1]):mk(names[i],null,true));

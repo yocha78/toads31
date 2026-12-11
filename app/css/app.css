@@ -587,3 +587,11 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .holdlist .row{display:flex;gap:6px;align-items:center}
 .holdlist select{max-width:11rem}
 .bm .bp .btag{display:inline-block;font-size:.72rem;color:var(--chalk-yellow);opacity:.85;white-space:nowrap}
+/* TV, big bracket: a finished round 1 folds into a narrow column of one-line results */
+.tvboard .bracket.mini1{grid-template-columns:minmax(0,.62fr)}
+.bround.mini .bmatches{gap:.15em}
+.bmini{font-size:.8em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--chalk-dim);border-left:2px solid rgba(236,236,228,.25);padding-left:.4em}
+.bmini .w{color:var(--chalk-yellow)}
+.bmini .l{text-decoration:line-through}
+.bmini i{font-style:normal;color:var(--chalk)}
+.bmini .btag{font-size:.85em;color:var(--chalk-yellow)}

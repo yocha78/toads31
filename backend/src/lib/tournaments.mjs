@@ -268,7 +268,8 @@ const putList = (db, table, item) =>
 // Organiser: change the name, venue or number of tables, correct a player's name, name the tables,
 // or take one table out (only while no game has started on its match) and put it back.
 // input {name?, venue?, tables?, first? (pub number of its first table), rename?: {from, to} (to replaces from for the matches to come), fixName?: {from, to} (spelling, everywhere), tableNames?: {n: name}, removeTable?: n, restoreTable?: n,
-//        withdraw?: name (a player leaves), addPlayer?: name (a late player joins), linkPlayer?: name (just registered: link their games), setResult?: {ri, mi, winner, wa, wb}}
+//        withdraw?: name (a player leaves), addPlayer?: name (a late player joins), linkPlayer?: name (just registered: link their games), setResult?: {ri, mi, winner, wa, wb},
+//        backIn?: {name, mi} (a round-1 loser takes the bye in round-1 match mi), backOut?: mi (undo that), carryOn?: true (round 2 can start)}
 export async function editTournament(db, table, id, input) {
   const b = input || {};
   // A player of this tournament has just been registered (POST /players): their games so far join their stats
@@ -377,6 +378,19 @@ export async function editTournament(db, table, id, input) {
       if (r.error) return { reply: { status: 409, body: { error: r.error } } };
       item.players = [...names, add];
       added = { name: add, extra: r.extra, bye: r.bye || null };
+    }
+    // Knockouts with round-1 byes: losers back into byes, then round 2 when the organiser says so
+    if (b.backIn !== undefined) {
+      const r = Toads.backIn(tour, String((b.backIn || {}).name), Number((b.backIn || {}).mi));
+      if (r.error) return { reply: { status: 409, body: { error: r.error } } };
+    }
+    if (b.backOut !== undefined) {
+      const r = Toads.backOut(tour, Number(b.backOut));
+      if (r.error) return { reply: { status: 409, body: { error: r.error } } };
+    }
+    if (b.carryOn) {
+      const r = Toads.carryOn(tour);
+      if (r.error) return { reply: { status: 409, body: { error: r.error } } };
     }
     // Set or correct a match result {ri, mi, winner, wa, wb}
     if (b.setResult !== undefined) {

@@ -1081,6 +1081,7 @@ function myNext(t,me){
   if(t.champion===me)return {html:`You're the champion! ${TOAD}`};
   if(Toads.lineup(t).some(x=>x.name===me&&x.out))return {html:"You've withdrawn from this tournament."};
   if(mine.length)return {html:"Waiting for your next opponent's match to finish."};
+  if(Toads.held(t)&&Toads.backCandidates(t).includes(me)&&t.rounds[0].some(m=>m.bye&&m.a))return {html:`You lost in ${/^Round/.test(roundName(0))?"round 1":"the "+esc(roundName(0).toLowerCase())}, but the organiser may still give you a bye: stay close.`};
   if(t.rounds.some(r=>r.some(m=>m.winner&&!m.bye&&(m.a===me||m.b===me)&&m.winner!==me)))return {html:"You're out. Thanks for playing!"};
   if(t.quali&&!qualiDone())return {html:"Your qualifying matches are done. Waiting for the others to finish."};
   if(t.quali&&!t.rounds.some(r=>r.some(m=>m.a===me||m.b===me)))return {html:"You didn't make the knockout this time. Thanks for playing!"};
@@ -1182,6 +1183,33 @@ function renderOrder(){
   renderScreenArea($("orderView"));
 }
 
+// Round 2 waits (knockouts with round-1 byes): the organiser can put round-1 losers into the byes, then carry on
+const canHold=()=>!S.live||!!ToadsApi.organiser();
+function renderHold(t,only){
+  const box=$("holdPanel"), on=Toads.held(t)&&!t.champion&&only==null;
+  box.hidden=!on;if(!on){box.innerHTML="";return}
+  const r0=t.rounds[0], r2=roundName(1), the=ri=>{const n=roundName(ri);return /^Round/.test(n)?n.toLowerCase():"the "+n.toLowerCase()};
+  if(!canHold()){box.innerHTML=`<h2>Byes</h2><p class="hint">${esc(the(1)).replace(/^./,c=>c.toUpperCase())} start${/^round|^the final$/.test(the(1))?"s":""} when the organiser says so. Until then, players beaten in ${esc(the(0))} may be given a bye.</p>`;return}
+  const cand=Toads.backCandidates(t), sel=NET.holdPick||{};
+  const open=r0.map((m,mi)=>({m,mi})).filter(({m})=>m.bye&&m.a), taken=r0.map((m,mi)=>({m,mi})).filter(({m})=>m.lucky);
+  const left=r0.filter(m=>!m.bye&&m.a&&m.b&&!m.winner).length;
+  box.innerHTML=`<h2>Byes</h2>
+    <p class="hint">${esc(the(1)).replace(/^./,c=>c.toUpperCase())} won't start until you carry on. Meanwhile a player beaten in ${esc(the(0))} can take a bye and play that bye's player straight away.</p>
+    ${NET.holdMsg?`<p class="msg ${NET.holdMsg.ok?"good":"bad"}">${esc(NET.holdMsg.text)}</p>`:""}
+    <ul class="holdlist">${open.map(({m,mi})=>`<li><span class="nm">${LB(m,m.a)}'s bye</span>${cand.length
+      ?`<span class="row"><select data-holdsel="${mi}" aria-label="Who takes ${esc(m.a)}'s bye"><option value="">Pick a player</option>${cand.map(n=>`<option${sel[mi]===n?" selected":""}>${esc(n)}</option>`).join("")}</select><button type="button" class="primary" data-holdin="${mi}">Put in</button></span>`
+      :`<span class="hint">no one beaten yet</span>`}</li>`).join("")}
+    ${taken.map(({m,mi})=>`<li><span class="nm">${LB(m,m.a)} v ${LB(m,m.b)}</span>${m.game||m.winner?`<span class="hint">${m.winner?`${esc(m.winner)} won`:"playing"}</span>`:`<button type="button" class="link" data-holdout="${mi}">Undo</button>`}</li>`).join("")}</ul>
+    <button type="button" class="${left?"":"primary"}" data-carry>Carry on to ${esc(the(1))}</button>
+    ${left?`<span class="hint">${left} match${left===1?" is":"es are"} still to finish in ${esc(the(0))}.</span>`:""}`;
+}
+async function holdAction(body,ok){
+  let r;
+  if(S.live){r=await editPatch(S.live.id,body);r={ok:r.status===200,error:r.status===200?null:failMsg(r,"do that")};if(r.ok)await liveFetch(true)}
+  else{const t=S.tour;r=body.backIn?Toads.backIn(t,body.backIn.name,body.backIn.mi):body.backOut!=null?Toads.backOut(t,body.backOut):Toads.carryOn(t);r={ok:!!r.ok,error:r.error};save()}
+  NET.holdMsg=r.ok?{text:ok,ok:true}:{text:r.error,ok:false};NET.holdPick={};
+  render();
+}
 function renderHub(){
   settle();assignTables();
   const t=TOUR();
@@ -1218,6 +1246,7 @@ function renderHub(){
       ${lc?lc.main+lc.extra:`<button class="${g?"":"primary"}" data-ri="${ri}" data-mi="${mi}">${g?"Continue":`Start game ${gameNo(m)}`}</button>`}</div>`;
   }
   $("tableCards").innerHTML=cards;
+  renderHold(t,only);
   // Collapsible: when closed, a one-line summary stands in for the cards
   const busy=list.filter(({m})=>m.table!=null&&!m.winner), playing=busy.filter(({m})=>m.game&&!m.game.done).length;
   const parts=[];
@@ -1237,7 +1266,7 @@ function renderHub(){
   $("nextSummary").textContent=`${wait.length} match${wait.length===1?"":"es"} · table pending`;
   $("nextList").innerHTML=wait.map(({m,ri})=>{
     const still=[m.a,m.b].filter(x=>playingNow.has(x));
-    return `<li><span class="nm">${LB(m,m.a)} v ${LB(m,m.b)}</span><span class="nr">${roundName(ri)}</span><span class="pill idle">${still.length?`Waiting for ${still.map(esc).join(" & ")}`:"Table pending"}</span></li>`;
+    return `<li><span class="nm">${LB(m,m.a)} v ${LB(m,m.b)}</span><span class="nr">${roundName(ri)}</span><span class="pill idle">${ri>=1&&Toads.held(t)?"Waits for the organiser":still.length?`Waiting for ${still.map(esc).join(" & ")}`:"Table pending"}</span></li>`;
   }).join("");
   $("bracket").innerHTML=bracketHTML();
   $("qualiWrap").hidden=!t.quali||only!=null;
@@ -1906,6 +1935,14 @@ $("toWinBtns").addEventListener("click",e=>{const b=e.target.closest("[data-to]"
 $("orderGo").addEventListener("click",()=>beginGame(S.ord.order.slice()));
 $("orderBack").addEventListener("click",()=>isTour()?goHub():(S.stage="setup",render()));
 $("tableCards").addEventListener("click",e=>{const b=e.target.closest("button[data-ri]");if(b)openMatch(+b.dataset.ri,+b.dataset.mi)});
+$("holdPanel").addEventListener("change",e=>{const s=e.target.closest("[data-holdsel]");if(s){NET.holdPick={...(NET.holdPick||{}),[s.dataset.holdsel]:s.value}}});
+$("holdPanel").addEventListener("click",e=>{
+  const t=TOUR(), i=e.target.closest("[data-holdin]"), o=e.target.closest("[data-holdout]"), c=e.target.closest("[data-carry]");
+  if(i){const mi=+i.dataset.holdin, name=(NET.holdPick||{})[mi]||$("holdPanel").querySelector(`[data-holdsel="${mi}"]`).value;if(!name)return;
+    const by=t.rounds[0][mi].a;holdAction({backIn:{name,mi}},`${name} takes ${by}'s bye and plays ${by} next.`)}
+  if(o){const mi=+o.dataset.holdout, m=t.rounds[0][mi];holdAction({backOut:mi},`${m.b} is out again; ${m.a} has the bye back.`)}
+  if(c)holdAction({carryOn:true},`${roundName(1)} can start now.`);
+});
 $("quali").addEventListener("click",e=>{if(e.target.closest("#qualiToggle")){S.qualiCollapsed=!S.qualiCollapsed;render()}});
 $("nextToggle").addEventListener("click",()=>{S.nextOpen=!S.nextOpen;render()});
 $("tablesToggle").addEventListener("click",()=>{S.tablesCollapsed=!S.tablesCollapsed;render()});

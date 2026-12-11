@@ -126,7 +126,10 @@ function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=nu
     if(all)q.all=true;
     if(f)q.free=f;
   }
-  return {v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:byes?"byes":all?"all":quali?"quali":"knockout"};
+  const tour={v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:byes?"byes":all?"all":quali?"quali":"knockout"};
+  // With round-1 byes, round 2 waits for the organiser: until then, round-1 losers can take a bye (backIn)
+  if((byes||all)&&rounds.length>1)tour.hold=true;
+  return tour;
 }
 // Round 1 of a knockout that qualifying fills: K slots for `n` qualifiers (n = K unless everyone goes through).
 // Seeds above n don't exist, so the seed they would have met gets a bye (only ever the top seeds).
@@ -181,7 +184,7 @@ function settle(tour){
     const ord=done?st.map(r=>r.place):[];
     if(done&&q.free)ord.splice(byeCount(q),0,q.free);
     const at=s=>ord[s-1]||null;
-    R[0].forEach((m,j)=>{seat(tour,m,at(seeds[2*j]),m.bye?null:at(seeds[2*j+1]));if(m.bye)m.winner=m.a});
+    R[0].forEach((m,j)=>{seat(tour,m,at(seeds[2*j]),m.bye?null:m.lucky||at(seeds[2*j+1]));if(m.bye)m.winner=m.a});
   }
   walkovers(tour,R[0]);
   const won=m=>m.winner?placeOf(m,m.winner):null;
@@ -222,7 +225,7 @@ const placeOf=(m,name)=>(m&&m.as&&m.as[name])||name;
 const holder=(tour,place)=>(tour.subs&&tour.subs[place])||place;
 // How a name shows on the board for match m: "B (A replacement)" when B plays in A's place
 const label=(m,name)=>name&&m&&m.as&&m.as[name]?`${name} (${m.as[name]} replacement)`:name;
-const places=tour=>tour.quali?tour.quali.draw.slice():tour.rounds[0].flatMap(m=>[m.as&&m.as[m.a]||m.a,m.b&&(m.as&&m.as[m.b]||m.b)]).filter(Boolean);
+const places=tour=>tour.quali?tour.quali.draw.slice():[...new Set(tour.rounds[0].flatMap(m=>[m.as&&m.as[m.a]||m.a,m.b&&(m.as&&m.as[m.b]||m.b)]).filter(Boolean))];
 // Everyone in the tournament now: {place, name (who holds it), out (withdrew), label}
 const lineup=tour=>places(tour).map(p=>{const name=holder(tour,p);return {place:p,name,out:(tour.out||[]).includes(p),label:name===p?name:`${name} (${p} replacement)`}});
 // Every name that has been in the tournament (places, replacements, and anyone who played a match)
@@ -278,8 +281,9 @@ function canRename(tour,from,to){
 }
 // Names still in play: holders of places that haven't withdrawn or been beaten in the knockout
 function activeNames(tour){
-  const beaten=new Set();
-  for(const r of tour.rounds)for(const m of r)if(m.winner&&!m.bye&&m.a&&m.b)beaten.add(placeOf(m,m.winner===m.a?m.b:m.a));
+  // A round-1 loser who came back into a bye is only out once they lose again
+  const beaten=new Set(), lost={}, back=tour.back||[];
+  for(const r of tour.rounds)for(const m of r)if(m.winner&&!m.bye&&m.a&&m.b){const p=placeOf(m,m.winner===m.a?m.b:m.a);lost[p]=(lost[p]||0)+1;if(lost[p]>(back.includes(p)?1:0))beaten.add(p)}
   // Once qualifying is over, those who didn't go through are out too
   if(tour.quali&&qualiDone(tour)){const inKo=new Set(tour.rounds[0].flatMap(m=>[m.a&&placeOf(m,m.a),m.b&&placeOf(m,m.b)]));for(const p of tour.quali.draw)if(!inKo.has(p))beaten.add(p)}
   return lineup(tour).filter(x=>!x.out&&!beaten.has(x.place)).map(x=>x.name);
@@ -349,6 +353,46 @@ function grow(tour,name,res){
   settle(tour);assignTables(tour);
   return res;
 }
+// Round 2 is waiting for the organiser to carry on (only knockouts with round-1 byes)
+const held=tour=>!!tour.hold&&!tour.go&&tour.rounds.length>1;
+// Round-1 losers who can still take a bye: beaten in round 1, not removed, not back in already
+function backCandidates(tour){
+  const out=tour.out||[], back=tour.back||[];
+  return tour.rounds[0].filter(m=>m.winner&&!m.bye&&!m.wo&&m.a&&m.b&&!m.lucky).map(m=>m.winner===m.a?m.b:m.a)
+    .filter(n=>{const p=placeOf(tour.rounds[0].find(m=>m.a===n||m.b===n),n);return !out.includes(p)&&!back.includes(p)});
+}
+// Organiser: a round-1 loser takes the empty seat of the bye in round-1 match mi, so the bye player plays them.
+// Only while round 2 waits for the organiser. → {ok} | {error}
+function backIn(tour,name,mi){
+  if(!held(tour))return {error:"Round 2 has started, so the byes are closed"};
+  const m=tour.rounds[0][mi];
+  if(!m||!m.bye)return {error:"that bye has already been taken"};
+  if(!m.a)return {error:"the bye's player isn't known yet"};
+  if(!backCandidates(tour).includes(name))return {error:`${name} can't take a bye: only a player beaten in round 1 can`};
+  const lostIn=tour.rounds[0].find(x=>x.winner&&(x.a===name||x.b===name)), p=placeOf(lostIn,name);
+  m.b=name;m.bye=false;m.winner=null;m.lucky=p;
+  if(p!==name)m.as={...(m.as||{}),[name]:p};
+  tour.back=[...(tour.back||[]),p];
+  settle(tour);freeTables(tour);assignTables(tour);
+  return {ok:true};
+}
+// Organiser: undo backIn while that match hasn't started → {ok} | {error}
+function backOut(tour,mi){
+  const m=tour.rounds[0][mi];
+  if(!m||!m.lucky)return {error:"no one took that bye"};
+  if(m.game||m.winner)return {error:"that match has started"};
+  tour.back=(tour.back||[]).filter(p=>p!==m.lucky);if(!tour.back.length)delete tour.back;
+  if(m.as){delete m.as[m.b];if(!Object.keys(m.as).length)delete m.as}
+  m.b=null;m.bye=true;m.winner=m.a;m.table=null;delete m.lucky;
+  settle(tour);freeTables(tour);assignTables(tour);
+  return {ok:true};
+}
+// Organiser: round 2 can start (the byes left stay byes)
+function carryOn(tour){
+  if(!held(tour))return {error:"round 2 isn't waiting"};
+  tour.go=true;settle(tour);assignTables(tour);
+  return {ok:true};
+}
 // Names no longer playing (removed, beaten in the knockout, or replaced): one can come back in someone's place
 function outPlayers(tour){const on=new Set(activeNames(tour));return everyone(tour).filter(n=>!on.has(n))}
 // Organiser: set or correct a match result {ri, mi, winner, wa, wb} when scoring went wrong.
@@ -376,8 +420,9 @@ const ready=m=>m.a&&m.b&&!m.winner;
 function assignTables(tour){
   const used=new Set(), busy=new Set();
   allMatches(tour).forEach(({m})=>{if(m.table!=null&&!m.winner){used.add(m.table);busy.add(m.a);busy.add(m.b)}});
-  for(const {m} of allMatches(tour)){
-    if(!ready(m)||m.table!=null)continue;
+  const wait=held(tour);
+  for(const {m,ri} of allMatches(tour)){
+    if(!ready(m)||m.table!=null||wait&&ri>=1)continue;
     if(busy.has(m.a)||busy.has(m.b))continue;
     let k=0;while(k<tour.tables&&(used.has(k)||!tableOn(tour,k)))k++;
     if(k>=tour.tables)break;
@@ -499,6 +544,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,bracketSize,fmtOf,freeOf,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,bracketSize,fmtOf,freeOf,held,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

@@ -1302,7 +1302,15 @@ function qualiHTML(tv){
 
 function bracketHTML(){
   const t=TOUR();
-  let h=t.rounds.map((r,ri)=>`<div class="bround"><h3>${roundName(ri)}</h3><div class="bmatches">`+r.map(m=>{
+  // TV, 32-player bracket or bigger: once round 1 is over it folds into a narrow column of one-line results,
+  // so round 2 gets the room
+  const mini=TV&&t.rounds.length>1&&t.rounds[0].length>=16&&t.rounds[0].every(m=>m.winner);
+  const miniCol=r=>`<div class="bround mini"><h3>${roundName(0)}</h3><div class="bmatches">${r.map(m=>{
+    if(m.bye)return `<div class="bmini"><span class="w">${LB(m,m.a)}</span> <i>bye</i></div>`;
+    const lo=m.winner===m.a?m.b:m.a, sc=m.wo?"w/o":`${Math.max(m.wa,m.wb)}–${Math.min(m.wa,m.wb)}`;
+    return `<div class="bmini"><span class="w">${LB(m,m.winner)}</span> <i>${sc}</i> <span class="l">${LB(m,lo)}</span>${m.lucky?` <small class="btag">(took the bye)</small>`:""}</div>`;
+  }).join("")}</div></div>`;
+  let h=t.rounds.map((r,ri)=>{if(mini&&ri===0)return miniCol(r);return `<div class="bround"><h3>${roundName(ri)}</h3><div class="bmatches">`+r.map(m=>{
     const live=m.table!=null&&!m.winner;
     const line=(name,w,isB)=>{
       if(isB&&m.bye)return `<div class="bp tbd"><span>bye</span></div>`;
@@ -1311,9 +1319,9 @@ function bracketHTML(){
       return `<div class="bp${cls}${!TV&&name===ME()?" me":""}"><span>${LB(m,name)}${isB&&m.lucky?` <small class="btag">took the bye</small>`:""}</span>${m.bye?"":`<span class="s">${m.wo?(m.winner===name?"w/o":""):w}</span>`}</div>`;
     };
     return `<div class="bm${live?" now":""}">${live?`<span class="tb">${TN(m.table)}</span>`:""}${line(m.a,m.wa,false)}${line(m.b,m.wb,true)}</div>`;
-  }).join("")+`</div></div>`).join("");
+  }).join("")+`</div></div>`}).join("");
   if(t.champion)h+=`<div class="bround"><h3>Champion</h3><div class="bmatches"><div class="bm champ"><div class="bp w">${TOAD}<span>${esc(t.champion)}</span></div></div></div></div>`;
-  return `<div class="bracket">${h}</div>`;
+  return `<div class="bracket${mini?" mini1":""}">${h}</div>`;
 }
 
 // Practice games can be shown on a big screen (online only), from the game screen or the throwing order

@@ -1308,7 +1308,7 @@ function bracketHTML(){
   const miniCol=r=>`<div class="bround mini"><h3>${roundName(0)}</h3><div class="bmatches">${r.map(m=>{
     if(m.bye)return `<div class="bmini"><span class="w">${LB(m,m.a)}</span> <i>bye</i></div>`;
     const lo=m.winner===m.a?m.b:m.a, sc=m.wo?"w/o":`${Math.max(m.wa,m.wb)}–${Math.min(m.wa,m.wb)}`;
-    return `<div class="bmini"><span class="w">${LB(m,m.winner)}</span> <i>${sc}</i> <span class="l">${LB(m,lo)}</span>${m.lucky?` <small class="btag">took the bye</small>`:""}</div>`;
+    return `<div class="bmini${m.lucky?" wrap":""}"><span class="w">${LB(m,m.winner)}</span> <i>${sc}</i> <span class="l">${LB(m,lo)}</span>${m.lucky?` <small class="btag">took the bye</small>`:""}</div>`;
   }).join("")}</div></div>`;
   let h=t.rounds.map((r,ri)=>{if(mini&&ri===0)return miniCol(r);return `<div class="bround"><h3>${roundName(ri)}</h3><div class="bmatches">`+r.map(m=>{
     const live=m.table!=null&&!m.winner;

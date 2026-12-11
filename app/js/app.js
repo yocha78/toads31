@@ -1199,7 +1199,7 @@ function renderHold(t,only){
     <ul class="holdlist">${open.map(({m,mi})=>`<li><span class="nm">${LB(m,m.a)}'s bye</span>${cand.length
       ?`<span class="row"><select data-holdsel="${mi}" aria-label="Who takes ${esc(m.a)}'s bye"><option value="">Pick a player</option>${cand.map(n=>`<option${sel[mi]===n?" selected":""}>${esc(n)}</option>`).join("")}</select><button type="button" class="primary" data-holdin="${mi}">Put in</button></span>`
       :`<span class="hint">no one beaten yet</span>`}</li>`).join("")}
-    ${taken.map(({m,mi})=>`<li><span class="nm">${LB(m,m.a)} v ${LB(m,m.b)}</span>${m.game||m.winner?`<span class="hint">${m.winner?`${esc(m.winner)} won`:"playing"}</span>`:`<button type="button" class="link" data-holdout="${mi}">Undo</button>`}</li>`).join("")}</ul>
+    ${taken.map(({m,mi})=>`<li class="taken"><span class="nm">${LB(m,m.a)}'s bye: <b>${LB(m,m.b)}</b> took it</span>${m.game||m.winner?`<span class="hint">${m.winner?`${esc(m.winner)} won`:"playing now"}</span>`:`<button type="button" class="link" data-holdout="${mi}">Undo</button>`}</li>`).join("")}</ul>
     <button type="button" class="${left?"":"primary"}" data-carry>Carry on to ${esc(the(1))}</button>
     ${left?`<span class="hint">${left} match${left===1?" is":"es are"} still to finish in ${esc(the(0))}.</span>`:""}`;
 }
@@ -1241,7 +1241,7 @@ function renderHub(){
     const {m,ri,mi}=x, g=m.game&&!m.game.done?m.game:null;
     cards+=`<div class="tcard${ME()&&(m.a===ME()||m.b===ME())?" me":""}"><div class="tn"><span>${TN(k)}</span><span class="pill${g?"":" idle"}">${g?"Playing":"Ready"}</span></div>
       <div class="tw">${LB(m,m.a)} v ${LB(m,m.b)}</div>
-      <div class="ti">${roundName(ri)} · Game ${gameNo(m)}${gameNo(m)>1?` · ${m.wa}–${m.wb}`:""}</div>
+      <div class="ti">${roundName(ri)} · Game ${gameNo(m)}${gameNo(m)>1?` · ${m.wa}–${m.wb}`:""}${m.lucky?` · ${esc(m.b)} took ${esc(m.a)}'s bye`:""}</div>
       ${g?`<div class="live">${g.gp.map((p,i)=>`${esc(p)} ${g.rem[i]}`).join(" · ")} left</div>`:""}
       ${lc?lc.main+lc.extra:`<button class="${g?"":"primary"}" data-ri="${ri}" data-mi="${mi}">${g?"Continue":`Start game ${gameNo(m)}`}</button>`}</div>`;
   }
@@ -1308,7 +1308,7 @@ function bracketHTML(){
       if(isB&&m.bye)return `<div class="bp tbd"><span>bye</span></div>`;
       if(!name)return `<div class="bp tbd"><span>?</span></div>`;
       const cls=m.winner?(m.winner===name?" w":" l"):"";
-      return `<div class="bp${cls}${!TV&&name===ME()?" me":""}"><span>${LB(m,name)}</span>${m.bye?"":`<span class="s">${m.wo?(m.winner===name?"w/o":""):w}</span>`}</div>`;
+      return `<div class="bp${cls}${!TV&&name===ME()?" me":""}"><span>${LB(m,name)}${isB&&m.lucky?` <small class="btag">took the bye</small>`:""}</span>${m.bye?"":`<span class="s">${m.wo?(m.winner===name?"w/o":""):w}</span>`}</div>`;
     };
     return `<div class="bm${live?" now":""}">${live?`<span class="tb">${TN(m.table)}</span>`:""}${line(m.a,m.wa,false)}${line(m.b,m.wb,true)}</div>`;
   }).join("")+`</div></div>`).join("");

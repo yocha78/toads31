@@ -586,3 +586,4 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .holdlist li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:8px;border-radius:10px;background:var(--bg)}
 .holdlist .row{display:flex;gap:6px;align-items:center}
 .holdlist select{max-width:11rem}
+.bm .bp .btag{display:inline-block;font-size:.72rem;color:var(--chalk-yellow);opacity:.85;white-space:nowrap}

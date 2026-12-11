@@ -1195,7 +1195,7 @@ function renderHold(t,only){
   const left=r0.filter(m=>!m.bye&&m.a&&m.b&&!m.winner).length;
   box.innerHTML=`<h2>Byes</h2>
     <p class="hint">${esc(the(1)).replace(/^./,c=>c.toUpperCase())} won't start until you carry on. Meanwhile a player beaten in ${esc(the(0))} can take a bye and play that bye's player straight away.</p>
-    ${NET.holdMsg?`<p class="msg ${NET.holdMsg.ok?"good":"bad"}">${esc(NET.holdMsg.text)}</p>`:""}
+    ${NET.holdMsg&&Date.now()-NET.holdMsg.at<10000?`<p class="msg ${NET.holdMsg.ok?"good":"bad"}">${esc(NET.holdMsg.text)}</p>`:""}
     <ul class="holdlist">${open.map(({m,mi})=>`<li><span class="nm">${LB(m,m.a)}'s bye</span>${cand.length
       ?`<span class="row"><select data-holdsel="${mi}" aria-label="Who takes ${esc(m.a)}'s bye"><option value="">Pick a player</option>${cand.map(n=>`<option${sel[mi]===n?" selected":""}>${esc(n)}</option>`).join("")}</select><button type="button" class="primary" data-holdin="${mi}">Put in</button></span>`
       :`<span class="hint">no one beaten yet</span>`}</li>`).join("")}
@@ -1207,7 +1207,7 @@ async function holdAction(body,ok){
   let r;
   if(S.live){r=await editPatch(S.live.id,body);r={ok:r.status===200,error:r.status===200?null:failMsg(r,"do that")};if(r.ok)await liveFetch(true)}
   else{const t=S.tour;r=body.backIn?Toads.backIn(t,body.backIn.name,body.backIn.mi):body.backOut!=null?Toads.backOut(t,body.backOut):Toads.carryOn(t);r={ok:!!r.ok,error:r.error};save()}
-  NET.holdMsg=r.ok?{text:ok,ok:true}:{text:r.error,ok:false};NET.holdPick={};
+  NET.holdMsg=r.ok?{text:ok,ok:true,at:Date.now()}:{text:r.error,ok:false,at:Date.now()};NET.holdPick={};
   render();
 }
 function renderHub(){
@@ -1235,7 +1235,7 @@ function renderHub(){
     const lc=S.live?liveCard(k,x):null;
     if(!x){
       const more=list.some(({m})=>!m.winner&&!m.bye);
-      cards+=`<div class="tcard free"><div class="tn"><span>${TN(k)}</span><span class="pill idle">Free</span></div><div class="ti">${only!=null?"No upcoming match.":more?"Waiting for earlier matches to finish.":"No more matches."}</div>${lc&&more?lc.main+lc.extra:lc&&myTable(k)?lc.extra:""}</div>`;
+      cards+=`<div class="tcard free"><div class="tn"><span>${TN(k)}</span><span class="pill idle">Free</span></div><div class="ti">${only!=null?"No upcoming match.":more?(Toads.held(t)&&t.rounds[0].every(m=>m.winner||m.bye)?`Waiting for the organiser to start ${esc(roundName(1).toLowerCase())==="round 2"?"round 2":"the "+esc(roundName(1).toLowerCase())}.`:"Waiting for earlier matches to finish."):"No more matches."}</div>${lc&&more?lc.main+lc.extra:lc&&myTable(k)?lc.extra:""}</div>`;
       continue;
     }
     const {m,ri,mi}=x, g=m.game&&!m.game.done?m.game:null;

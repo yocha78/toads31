@@ -595,3 +595,4 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .bmini .l{text-decoration:line-through}
 .bmini i{font-style:normal;color:var(--chalk)}
 .bmini .btag{font-size:.85em;color:var(--chalk-yellow)}
+.bmini.wrap{white-space:normal}

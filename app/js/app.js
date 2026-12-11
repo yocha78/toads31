@@ -1302,7 +1302,9 @@ function qualiHTML(tv){
 
 function bracketHTML(){
   const t=TOUR();
-  let h=t.rounds.map((r,ri)=>`<div class="bround"><h3>${roundName(ri)}</h3><div class="bmatches">`+r.map(m=>{
+  // TV, 32-player bracket or bigger: once round 1 is over it drops off, so round 2 gets the room
+  const skip=TV&&t.rounds.length>1&&t.rounds[0].length>=16&&t.rounds[0].every(m=>m.winner)?1:0;
+  let h=t.rounds.slice(skip).map((r,i)=>{const ri=i+skip;return `<div class="bround"><h3>${roundName(ri)}</h3><div class="bmatches">`+r.map(m=>{
     const live=m.table!=null&&!m.winner;
     const line=(name,w,isB)=>{
       if(isB&&m.bye)return `<div class="bp tbd"><span>bye</span></div>`;
@@ -1311,7 +1313,7 @@ function bracketHTML(){
       return `<div class="bp${cls}${!TV&&name===ME()?" me":""}"><span>${LB(m,name)}${isB&&m.lucky?` <small class="btag">took the bye</small>`:""}</span>${m.bye?"":`<span class="s">${m.wo?(m.winner===name?"w/o":""):w}</span>`}</div>`;
     };
     return `<div class="bm${live?" now":""}">${live?`<span class="tb">${TN(m.table)}</span>`:""}${line(m.a,m.wa,false)}${line(m.b,m.wb,true)}</div>`;
-  }).join("")+`</div></div>`).join("");
+  }).join("")+`</div></div>`}).join("");
   if(t.champion)h+=`<div class="bround"><h3>Champion</h3><div class="bmatches"><div class="bm champ"><div class="bp w">${TOAD}<span>${esc(t.champion)}</span></div></div></div></div>`;
   return `<div class="bracket">${h}</div>`;
 }

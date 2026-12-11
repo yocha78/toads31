@@ -421,3 +421,50 @@ test("random byes: a draw picked earlier (the setup preview) is the one used",()
   const u=T.buildTour(names(6),2,"byes",()=>0,2,null,["P4","Nobody"]);
   assert.equal(u.rounds[0].filter(m=>m.bye).length,2,"an invalid pick falls back to a random draw");
 });
+
+test("byes: round 2 waits for the organiser; a round-1 loser can take a bye meanwhile",()=>{
+  const t=T.buildTour(names(6),3,"byes",()=>0.5);T.settle(t);T.assignTables(t);
+  assert.ok(T.held(t));
+  const R=t.rounds, real=R[0].filter(m=>!m.bye), byes=R[0].filter(m=>m.bye);
+  assert.equal(byes.length,2);
+  // first match ends: its loser can go into a bye straight away, while the other match is still on
+  winMatch(t,real[0],real[0].a);T.settle(t);T.assignTables(t);
+  const loser=real[0].b;
+  assert.deepEqual(T.backCandidates(t),[loser]);
+  assert.ok(R[1].every(m=>m.table==null),"round 2 gets no table while held");
+  const bi=R[0].indexOf(byes[0]);
+  assert.match(T.backIn(t,real[1].a,bi).error,/beaten in round 1/);
+  assert.ok(T.backIn(t,loser,bi).ok);
+  assert.equal(byes[0].b,loser);assert.equal(byes[0].winner,null);assert.ok(!byes[0].bye);
+  assert.ok(byes[0].table!=null,"the new match gets a table right away");
+  assert.ok(T.activeNames(t).includes(loser),"back in play");
+  assert.deepEqual(T.backCandidates(t),[]);
+  // undo, then again
+  assert.ok(T.backOut(t,bi).ok);assert.ok(byes[0].bye);assert.equal(byes[0].winner,byes[0].a);
+  assert.ok(!T.activeNames(t).includes(loser));
+  assert.ok(T.backIn(t,loser,bi).ok);
+  winMatch(t,real[1],real[1].a);T.settle(t);T.assignTables(t);
+  // the loser loses again: out for good
+  winMatch(t,byes[0],byes[0].a);T.settle(t);T.assignTables(t);
+  assert.ok(!T.activeNames(t).includes(loser));
+  assert.ok(R[1].every(m=>m.table==null));
+  assert.ok(T.carryOn(t).ok);T.assignTables(t);
+  assert.ok(!T.held(t));assert.ok(R[1].some(m=>m.table!=null),"round 2 starts");
+  assert.match(T.backIn(t,real[1].b,R[0].indexOf(byes[1])).error,/Round 2 has started/);
+  assert.equal(new Set(T.lineup(t).map(x=>x.place)).size,6,"each player listed once");
+});
+
+test("everyone through: a round-1 loser takes a top seed's bye and stays there when the bracket is settled",()=>{
+  const t=T.buildTour(names(6),3,"all");T.settle(t);
+  for(const m of t.quali.matches)winMatch(t,m,m.a);T.settle(t);T.assignTables(t);
+  assert.ok(T.held(t));
+  const r0=t.rounds[0], real=r0.find(m=>!m.bye&&m.a&&m.b), bye=r0.find(m=>m.bye);
+  winMatch(t,real,real.a);T.settle(t);
+  assert.ok(T.backIn(t,real.b,r0.indexOf(bye)).ok);
+  T.settle(t);assert.equal(bye.b,real.b);
+});
+
+test("tournaments without byes never wait for round 2",()=>{
+  assert.ok(!T.held(T.buildTour(names(8),2,"knockout")));
+  assert.ok(!T.held(T.buildTour(names(6),2,"quali")));
+});

@@ -218,6 +218,28 @@ test("formats sent at the start are kept by a restart: everyone through, straigh
   }
 });
 
+test("byes: the organiser puts a round-1 loser into a bye, then carries on to round 2", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di", "Ed", "Fi"], format: "byes", lucky: ["Al", "Bo"], tables: 3 })).body.tournament;
+  const edit = (body, token = org) => call(h, "PATCH /tournaments/{id}", { id: t.id, token, body });
+  const tour = async () => (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament.tour;
+  let v = await tour();
+  assert.ok(T.held(v));
+  const real = v.rounds[0].findIndex(m => !m.bye), bye = v.rounds[0].findIndex(m => m.bye);
+  const m = v.rounds[0][real];
+  assert.equal((await edit({ backIn: { name: m.b, mi: bye } })).status, 409, "nobody beaten yet");
+  assert.equal((await edit({ setResult: { ri: 0, mi: real, winner: m.a, wa: 2, wb: 0 } })).status, 200);
+  assert.equal((await edit({ backIn: { name: m.b, mi: bye } }, null)).status, 401);
+  assert.equal((await edit({ backIn: { name: m.b, mi: bye } })).status, 200);
+  v = await tour();
+  assert.equal(v.rounds[0][bye].b, m.b); assert.ok(v.rounds[0][bye].table != null);
+  assert.equal((await edit({ backOut: bye })).status, 200);
+  assert.ok((await tour()).rounds[0][bye].bye);
+  assert.equal((await edit({ carryOn: true })).status, 200);
+  assert.ok(!T.held(await tour()));
+  assert.equal((await edit({ carryOn: true })).status, 409);
+});
+
 test("a player withdraws and a result is corrected, by the organiser only", async () => {
   const { h } = setup(), org = await orgToken(h);
   const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di"] })).body.tournament;

@@ -303,3 +303,13 @@ test("decider: 1-1 in a first to 2, never in game 1", () => {
   assert.ok(T.decider({ wa: 0, wb: 0, to: 1 }), "a one-game match is decided by its only game");
   assert.ok(!T.decider({ wa: 2, wb: 1, to: 3 }));
 });
+
+test("tournaments: up to 64 players, so 38 can qualify for a 32 knockout", async () => {
+  const { h } = setup(), token = await orgToken(h);
+  const names = n => Array.from({ length: n }, (_, i) => `Player ${i + 1}`);
+  const r = await call(h, "POST /tournaments", { token, body: { name: "Big night", tables: 4, players: names(38), format: "quali" } });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.tournament.tour.n, 38);
+  assert.equal(r.body.tournament.tour.quali.K, 32);
+  assert.equal((await call(h, "POST /tournaments", { token, body: { name: "Too big", tables: 4, players: names(65) } })).status, 400);
+});

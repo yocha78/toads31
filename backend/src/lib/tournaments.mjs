@@ -12,7 +12,7 @@ import { cleanName, nameKey } from "./http.mjs";
 import { saveGame, deleteGame, deleteGames, linkTournamentGames } from "./games.mjs";
 
 const CODE = /^[A-Z0-9]{6}$/, CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
-const MAX_PLAYERS = 32, MAX_TABLES = 8, MAX_PUB_TABLE = 30;
+const MAX_PLAYERS = 64, MAX_TABLES = 8, MAX_PUB_TABLE = 30;
 const key = id => ({ PK: `TOURN#${id}`, SK: "META" });
 const sha = s => createHash("sha256").update(s).digest("hex");
 const same = (a, b) => timingSafeEqual(Buffer.from(sha(String(a))), Buffer.from(sha(String(b))));

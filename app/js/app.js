@@ -1303,14 +1303,16 @@ function qualiHTML(tv){
 function bracketHTML(){
   const t=TOUR();
   // TV, 32-player bracket or bigger: once round 1 is over it folds into a narrow column of one-line results,
-  // so round 2 gets the room
-  const mini=TV&&t.rounds.length>1&&t.rounds[0].length>=16&&t.rounds[0].every(m=>m.winner);
-  const miniCol=r=>`<div class="bround mini"><h3>${roundName(0)}</h3><div class="bmatches">${r.map(m=>{
+  // so round 2 gets the room. With 64 places, once round 2 (16 matches) is over too, round 1 goes and round 2 folds.
+  let fold=-1;
+  if(TV)for(let ri=0;ri<t.rounds.length-1&&t.rounds[ri].length>=16&&t.rounds[ri].every(m=>m.winner);ri++)fold=ri;
+  const mini=fold>=0;
+  const miniCol=(r,ri)=>`<div class="bround mini"><h3>${roundName(ri)}</h3><div class="bmatches">${r.map(m=>{
     if(m.bye)return `<div class="bmini"><span class="w">${LB(m,m.a)}</span> <i>bye</i></div>`;
     const lo=m.winner===m.a?m.b:m.a, sc=m.wo?"w/o":`${Math.max(m.wa,m.wb)}–${Math.min(m.wa,m.wb)}`;
     return `<div class="bmini"><span class="w">${LB(m,m.winner)}</span> <i>${sc}</i> <span class="l">${LB(m,lo)}</span>${m.lucky?` <small class="btag">(took the bye)</small>`:""}</div>`;
   }).join("")}</div></div>`;
-  let h=t.rounds.map((r,ri)=>{if(mini&&ri===0)return miniCol(r);return `<div class="bround"><h3>${roundName(ri)}</h3><div class="bmatches">`+r.map(m=>{
+  let h=t.rounds.map((r,ri)=>{if(ri<fold)return "";if(ri===fold)return miniCol(r,ri);return `<div class="bround"><h3>${roundName(ri)}</h3><div class="bmatches">`+r.map(m=>{
     const live=m.table!=null&&!m.winner;
     const line=(name,w,isB)=>{
       if(isB&&m.bye)return `<div class="bp tbd"><span>bye</span></div>`;

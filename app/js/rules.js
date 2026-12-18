@@ -90,10 +90,15 @@ function seedOrder(K){let a=[1];while(a.length<K){const m=a.length*2+1;a=a.flatM
 const qualiPers=n=>Array.from({length:Math.max(0,Math.min(6,n-1))},(_,i)=>i+1).filter(m=>m%2===0||n%2===0||m===1);
 // The player who goes straight through: only with 1 qualifying match each and an odd number of players
 const freeOf=(names,per,free)=>per===1&&names.length%2?(names.includes(free)?free:names[names.length-1]):null;
+// Format "quali": how many can go through to the knockout, largest first (40 players: 32, 16, 8, 4, 2).
+// The largest is the default; a smaller one is kept on the tournament as q.top.
+const topsOf=n=>{const a=[];if(knockSize(n)<n)for(let k=knockSize(n);k>=2;k/=2)a.push(k);return a};
 // lucky: the players to get the byes in format "byes" (e.g. drawn earlier for a preview); random otherwise
-function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=null){
+// top: format "quali" only, how many go through (one of topsOf), else the largest
+function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=null,top=null){
   const n=names.length, byes=knockSize(n)<n&&format==="byes", quali=knockSize(n)<n&&!byes, all=quali&&format==="all";
-  const K=all?bracketSize(n):knockSize(n);
+  const cut=quali&&!all&&top!==knockSize(n)&&topsOf(n).includes(top)?top:null;
+  const K=all?bracketSize(n):cut||knockSize(n);
   const r0=[];
   if(quali)r0.push(...koFirst(K,all?n:K));
   else if(byes){
@@ -125,6 +130,7 @@ function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=nu
     q={matches:ordered.map(([a,b])=>({...mk(a,b),games:[]})),K,draw:names.slice(),per};
     if(all)q.all=true;
     if(f)q.free=f;
+    if(cut)q.top=cut;
   }
   const tour={v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:byes?"byes":all?"all":quali?"quali":"knockout"};
   // With round-1 byes, round 2 waits for the organiser: until then, round-1 losers can take a bye (backIn)
@@ -343,7 +349,7 @@ function addToQuali(tour,name){
 function grow(tour,name,res){
   const q=tour.quali;
   q.draw.push(name);tour.n++;
-  const K=q.all?bracketSize(tour.n):knockSize(tour.n);
+  const K=q.all?bracketSize(tour.n):q.top||knockSize(tour.n);
   if(K!==q.K||q.all){
     q.K=K;
     const rounds=[koFirst(K,q.all?tour.n:K)];
@@ -544,6 +550,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,bracketSize,fmtOf,freeOf,held,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,bracketSize,topsOf,fmtOf,freeOf,held,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

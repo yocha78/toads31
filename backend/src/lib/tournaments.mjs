@@ -51,7 +51,10 @@ export async function createTournament(db, table, input, now = new Date()) {
   if (b.free != null && !players.includes(free)) return { status: "invalid", error: "free must be one of the players" };
   // Random byes: the players the organiser's preview drew for the byes (else drawn here)
   const lucky = Array.isArray(b.lucky) ? b.lucky.map(p => cleanName(p, 24)) : null;
-  const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per, free, lucky);
+  // Qualifying round: how many go through to the knockout (else as many as fit)
+  if (b.top != null && !Toads.topsOf(players.length).includes(b.top))
+    return { status: "invalid", error: "top must be 2, 4, 8… and fewer than the players" };
+  const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per, free, lucky, b.top == null ? null : b.top);
   if (b.first > 1) tour.first = b.first;
   Toads.settle(tour); Toads.assignTables(tour);
   const created = now.toISOString();
@@ -112,7 +115,7 @@ export async function listAllTournaments(db, table) {
     const t = JSON.parse(item.state);
     return {
       id: item.id, name: item.name, venue: item.venue || null, created: item.created, status: item.status,
-      players: t.n, tables: t.tables - (t.off || []).length, first: t.first || 1, span: t.tables, champion: t.champion || null, format: t.format, per: t.quali ? t.quali.per || 2 : null,
+      players: t.n, tables: t.tables - (t.off || []).length, first: t.first || 1, span: t.tables, champion: t.champion || null, format: t.format, per: t.quali ? t.quali.per || 2 : null, top: t.quali && t.quali.top || null,
       played: Toads.allMatches(t).filter(({ m }) => m.winner && !m.bye).length,
     };
   });
@@ -419,7 +422,8 @@ export async function restartTournament(db, table, id, input) {
   const r = await mutate(db, table, id, (item, tour) => {
     // Replacements play under their own names from the new draw
     const fresh = Toads.buildTour(drawOrder(item, tour).map(p => (tour.subs && tour.subs[p]) || p), tour.tables, Toads.fmtOf(tour.format), undefined, tour.quali ? tour.quali.per || 2 : 2, tour.quali && tour.quali.free ? Toads.holder(tour, tour.quali.free) : null,
-      tour.format === "byes" ? tour.rounds[0].filter(m => m.bye).map(m => Toads.holder(tour, Toads.placeOf(m, m.a))) : null);
+      tour.format === "byes" ? tour.rounds[0].filter(m => m.bye).map(m => Toads.holder(tour, Toads.placeOf(m, m.a))) : null,
+      tour.quali && tour.quali.top || null);
     if (tour.names) fresh.names = tour.names;
     if (tour.off) fresh.off = tour.off.filter(k => k < fresh.tables);
     Toads.settle(fresh); Toads.assignTables(fresh);

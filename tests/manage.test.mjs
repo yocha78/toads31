@@ -218,6 +218,21 @@ test("formats sent at the start are kept by a restart: everyone through, straigh
   }
 });
 
+test("qualifying: how many go through is chosen at the start, checked, listed and kept by a restart", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const ten = ["Al", "Bo", "Cy", "Di", "Ed", "Fi", "Gus", "Hal", "Ivy", "Jo"];
+  const tourOf = async id => (await call(h, "GET /tournaments/{id}", { id })).body.tournament.tour;
+  assert.equal((await create(h, { players: ten, top: 6 })).status, 400);
+  assert.equal((await create(h, { players: ten, top: 16 })).status, 400);
+  const t = (await create(h, { players: ten, top: 4 })).body.tournament;
+  assert.equal((await call(h, "GET /tournaments", { token: org, query: { all: "1" } })).body.tournaments[0].top, 4);
+  for (const _ of [0, 1]) {
+    const v = await tourOf(t.id);
+    assert.equal(v.quali.K, 4); assert.equal(v.rounds[0].length, 2);
+    assert.equal((await call(h, "POST /tournaments/{id}/restart", { id: t.id, token: org, body: {} })).status, 200);
+  }
+});
+
 test("byes: the organiser puts a round-1 loser into a bye, then carries on to round 2", async () => {
   const { h } = setup(), org = await orgToken(h);
   const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di", "Ed", "Fi"], format: "byes", lucky: ["Al", "Bo"], tables: 3 })).body.tournament;

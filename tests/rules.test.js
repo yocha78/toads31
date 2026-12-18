@@ -468,3 +468,30 @@ test("tournaments without byes never wait for round 2",()=>{
   assert.ok(!T.held(T.buildTour(names(8),2,"knockout")));
   assert.ok(!T.held(T.buildTour(names(6),2,"quali")));
 });
+
+test("qualifying: the organiser picks how many go through (40 players, top 16)",()=>{
+  assert.deepEqual(T.topsOf(40),[32,16,8,4,2]);
+  assert.deepEqual(T.topsOf(32),[]);
+  const t=T.buildTour(names(40),8,"quali",undefined,2,null,null,16), q=t.quali;
+  assert.equal(q.K,16);assert.equal(q.top,16);
+  assert.equal(t.rounds[0].length,8);assert.equal(t.rounds.length,4);
+  assert.ok(t.rounds[0].every(m=>!m.bye));
+  for(const m of q.matches)winMatch(t,m,[m.a,m.b].sort()[0]);
+  T.settle(t);
+  const st=T.standings(t), seeds=T.seedOrder(16);
+  assert.deepEqual(t.rounds[0].map(m=>[m.a,m.b]),t.rounds[0].map((_,j)=>[st[seeds[2*j]-1].name,st[seeds[2*j+1]-1].name]));
+  const inKO=new Set(t.rounds[0].flatMap(m=>[m.a,m.b]));
+  assert.equal(inKO.size,16);
+  assert.ok(st.slice(16).every(r=>!inKO.has(r.name)));
+  // the largest (default), a size that doesn't fit, and other formats: no top kept
+  assert.equal(T.buildTour(names(40),8,"quali",undefined,2,null,null,32).quali.top,undefined);
+  assert.equal(T.buildTour(names(40),8,"quali",undefined,2,null,null,12).quali.K,32);
+  assert.equal(T.buildTour(names(40),8,"all",undefined,2,null,null,16).quali.K,64);
+});
+
+test("qualifying: a late player keeps the chosen top",()=>{
+  const t=T.buildTour(names(40),8,"quali",undefined,2,null,null,16);
+  T.settle(t);
+  assert.equal(T.addPlayer(t,"Late").ok,true);
+  assert.equal(t.quali.K,16);assert.equal(t.rounds[0].length,8);
+});

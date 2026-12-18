@@ -160,10 +160,11 @@ const byesShort=n=>{const b=byesNeeded(n);return b?b-luckyP(n).length:0};
 const freeP=n=>Toads.freeOf(S.players,qualiPer(n),S.freeP);
 // The matches the draw makes with the list as it stands, so the organiser can shuffle before starting
 function renderDrawPreview(T,n){
-  $("drawPrev").hidden=!(T&&n>=3);if($("drawPrev").hidden)return;
+  $("drawPrev").hidden=!(T&&n>=3);$("tvPrevBtn").hidden=true;if($("drawPrev").hidden)return;
   const K=knockSize(n);
   const t=buildTour(S.players.slice(),S.tables,S.tourFormat,()=>0,qualiPer(n),freeP(n),luckyP(n)), vs=m=>`<li>${esc(m.a)} v ${esc(m.b)}</li>`;
   if(t.quali){
+    $("tvPrevBtn").hidden=false;
     $("drawPrevSum").textContent=`${t.quali.matches.length} qualifying matches`;
     $("drawPrevBody").innerHTML=`<ol>${t.quali.matches.map(vs).join("")}</ol>`+(t.quali.free?`<p class="hint">${esc(t.quali.free)} goes straight through.</p>`:"")
       +`<p class="hint">Then ${t.quali.all?`all ${n} play a knockout of ${t.quali.K}${Toads.byeCount(t.quali)?`, and the top ${Toads.byeCount(t.quali)} in qualifying get a bye`:""}`:`the top ${t.quali.K} play a seeded knockout`}. Who meets whom depends on the qualifying table.</p>`;
@@ -174,11 +175,22 @@ function renderDrawPreview(T,n){
       $("drawPrevBody").innerHTML=byePicker(n);$("drawPrev").open=true;
       return;
     }
+    $("tvPrevBtn").hidden=false;
     const r0=t.rounds[0];
     const pl=r0.filter(m=>!m.bye).length, by=r0.length-pl;
     $("drawPrevSum").textContent=`${Toads.roundName(t,0)}: ${pl} match${pl===1?"":"es"}${by?`, ${by} bye${by===1?"":"s"}`:""}`;
     $("drawPrevBody").innerHTML=(t.format==="byes"?byePicker(n):"")+`<ol>${r0.map(m=>m.bye?`<li>${esc(m.a)}: bye</li>`:vs(m)).join("")}</ol>`;
   }
+}
+// The TV screen as it will look when the tournament starts (first round on the tables), from the draw as it stands.
+// Nothing is saved or sent: Exit comes back to the setup.
+function previewTV(){
+  const n=S.players.length;if(n<3||byesShort(n))return;
+  const t=buildTour(S.players.slice(),S.tables,S.tourFormat,()=>0,qualiPer(n),freeP(n),luckyP(n));
+  if(liveCreating()&&(S.liveFirst||1)>1)t.first=S.liveFirst;
+  Toads.settle(t);Toads.assignTables(t);
+  TV={preview:true,tour:t,name:$("liveName").value.replace(/\s+/g," ").trim()||"Tournament",venue:S.venue||null,status:"live"};
+  render();window.scrollTo(0,0);
 }
 // Random byes: every player as a button, the ones with a bye lit; tap to take a bye away or give one
 function byePicker(n){
@@ -531,7 +543,7 @@ async function gameAwake(){
   }catch(e){}
 }
 async function tvFetch(full){
-  const T=TV;if(!T)return;
+  const T=TV;if(!T||T.preview)return;
   const r=await ToadsApi.tour("GET",`/${T.id}`+(full||!T.tour?"":`?since=${T.ver}`));
   if(TV!==T)return;
   T.offline=!!r.offline;
@@ -547,7 +559,8 @@ function renderTV(){
   $("tvMsg").textContent=T.error||"Opening the tournament…";
   $("tvMain").hidden=!t;
   $("tvTitle").textContent=t?T.name:"Toads 31";
-  $("tvInfo").textContent=t?[T.venue,T.status==="ended"?"Ended":t.champion?"Finished":"Live",T.offline?"no signal, last scores shown":null].filter(Boolean).join(" · "):"";
+  $("tvExit").textContent=T.preview?"Back to setup":"Exit";$("tvExit").classList.toggle("prev",!!T.preview);
+  $("tvInfo").textContent=t&&T.preview?[T.venue,"Preview: how the TV looks when the tournament starts"].filter(Boolean).join(" · "):t?[T.venue,T.status==="ended"?"Ended":t.champion?"Finished":"Live",T.offline?"no signal, last scores shown":null].filter(Boolean).join(" · "):"";
   if(!t)return;
   Toads.settle(t);
   const list=all(), on=list.filter(({m})=>m.table!=null&&!m.winner).sort((x,y)=>x.m.table-y.m.table);
@@ -1995,6 +2008,12 @@ $("endTourBtn").addEventListener("click",()=>{$("endTourConfirm").hidden=false})
 $("endTourNo").addEventListener("click",()=>{$("endTourConfirm").hidden=true});
 $("endTourYes").addEventListener("click",()=>{S.tour=null;S.stage="setup";render()});
 $("champNew").addEventListener("click",startTournament);
+$("tvPrevBtn").addEventListener("click",previewTV);
+// The TV screen: also shown offline as a preview from the setup
+$("tvNow").addEventListener("click",e=>{const b=e.target.closest("[data-call]");if(b)tvCallTable(+b.dataset.call)});
+$("tvSwitch").addEventListener("click",()=>{if(TV){TV.showQuali=!TV.showQuali;render()}});
+$("tvExit").addEventListener("click",()=>{if(TV&&TV.preview){closeTV();return}try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}closeTV()});
+window.addEventListener("resize",()=>{if(TV)fitTV()});
 $("champChange").addEventListener("click",()=>{if(S.live){leaveLive();return}S.tour=null;S.stage="setup";render()});
 // A short pause after each score or undo, so a double tap can't score twice by mistake
 const TAP_PAUSE=900;let tapUntil=0,tapTimer=null;
@@ -2070,10 +2089,8 @@ if(NET.on){
   // Show the followed tournament in the address, but never over a pub table code (#vt-) still being looked up:
   // the update check can reload the page with this address, and the scan would then open the whole tournament
   if(S.live&&!TV&&!SV&&!/^#(t|vt|tv|sv)-/i.test(location.hash))setHash(S.live.id);
-  $("tvNow").addEventListener("click",e=>{const b=e.target.closest("[data-call]");if(b)tvCallTable(+b.dataset.call)});
   // Voices load in the background in some browsers: ask early so the first call has them
   try{window.speechSynthesis&&window.speechSynthesis.getVoices()}catch(e){}
-  $("tvSwitch").addEventListener("click",()=>{if(TV){TV.showQuali=!TV.showQuali;render()}});
   $("svExit").addEventListener("click",()=>{try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}closeSV()});
   document.addEventListener("visibilitychange",()=>{if(SV&&document.visibilityState==="visible"){keepAwake();svFetch()}});
   window.addEventListener("resize",()=>{if(SV)fitSV()});
@@ -2093,12 +2110,10 @@ if(NET.on){
   $("screenClose").addEventListener("click",()=>{S.screenOpen=false;render()});
   $("screenStop").addEventListener("click",()=>{S.screen=null;S.screenOpen=false;screenSent=null;render()});
   $("screenCopy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("screenLink").value);$("screenNote").textContent="Link copied."}catch(e){$("screenLink").select();$("screenNote").textContent="Select the link and copy it."}});
-  $("tvExit").addEventListener("click",()=>{try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}closeTV()});
   document.addEventListener("visibilitychange",()=>{if(TV&&document.visibilityState==="visible"){keepAwake();tvFetch(false)}else gameAwake()});
   setInterval(()=>{if(S.live&&document.visibilityState==="visible"){if(S.live.queue.length)liveFlush();else liveFetch(false)}},LIVE_POLL);
   document.addEventListener("visibilitychange",()=>{if(S.live&&document.visibilityState==="visible")liveFlush()});
   window.addEventListener("online",()=>{if(S.live)liveFlush()});
-  window.addEventListener("resize",()=>{if(TV)fitTV()});
   if(S.live)liveFlush();
   window.addEventListener("online",syncGames);
   setInterval(()=>{if(ToadsApi.queued().length)syncGames();else syncNote()},30000);

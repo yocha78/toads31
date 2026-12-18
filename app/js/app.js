@@ -141,14 +141,21 @@ function renderPer(on){
   if(f)$("freeSel").innerHTML=S.players.map(p=>`<option${p===f?" selected":""}>${esc(p)}</option>`).join("");
 }
 // Random byes: who gets them, drawn at random once so the preview shows the draw that will be used.
-// Drawn again when the players change or the list is shuffled.
+// The organiser can then tap names in the preview to take a bye away or give one, so the list can be short
+// while they swap; it is drawn again (keeping their picks) only when the players or the number of byes change.
+const byesNeeded=n=>S.tourFormat==="byes"&&knockSize(n)<n?knockSize(n)*2-n:0;
 function luckyP(n){
-  const K=knockSize(n), b=K*2-n;
-  if(S.tourFormat!=="byes"||K===n)return null;
-  const ok=Array.isArray(S.lucky)&&S.lucky.length===b&&new Set(S.lucky).size===b&&S.lucky.every(p=>S.players.includes(p));
-  if(!ok){const pool=S.players.slice();for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}S.lucky=pool.slice(0,b)}
+  const b=byesNeeded(n);
+  if(!b)return null;
+  const cur=Array.isArray(S.lucky)?[...new Set(S.lucky)]:null, keep=cur?cur.filter(p=>S.players.includes(p)):[];
+  if(!cur||S.luckyB!==b||keep.length!==cur.length||keep.length>b){
+    const pool=S.players.filter(p=>!keep.includes(p));for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+    S.lucky=keep.slice(0,b).concat(pool.slice(0,Math.max(0,b-keep.length)));S.luckyB=b;
+  }
   return S.lucky;
 }
+// How many byes are still to give out (the organiser took some away), 0 when the draw is ready
+const byesShort=n=>{const b=byesNeeded(n);return b?b-luckyP(n).length:0};
 // Who goes straight through (1 qualifying match each, odd number of players): the organiser's pick, else the last
 const freeP=n=>Toads.freeOf(S.players,qualiPer(n),S.freeP);
 // The matches the draw makes with the list as it stands, so the organiser can shuffle before starting
@@ -161,11 +168,24 @@ function renderDrawPreview(T,n){
     $("drawPrevBody").innerHTML=`<ol>${t.quali.matches.map(vs).join("")}</ol>`+(t.quali.free?`<p class="hint">${esc(t.quali.free)} goes straight through.</p>`:"")
       +`<p class="hint">Then ${t.quali.all?`all ${n} play a knockout of ${t.quali.K}${Toads.byeCount(t.quali)?`, and the top ${Toads.byeCount(t.quali)} in qualifying get a bye`:""}`:`the top ${t.quali.K} play a seeded knockout`}. Who meets whom depends on the qualifying table.</p>`;
   }else{
+    const short=byesShort(n);
+    if(short){
+      $("drawPrevSum").textContent=`${short} bye${short===1?"":"s"} still to give`;
+      $("drawPrevBody").innerHTML=byePicker(n);$("drawPrev").open=true;
+      return;
+    }
     const r0=t.rounds[0];
     const pl=r0.filter(m=>!m.bye).length, by=r0.length-pl;
     $("drawPrevSum").textContent=`${Toads.roundName(t,0)}: ${pl} match${pl===1?"":"es"}${by?`, ${by} bye${by===1?"":"s"}`:""}`;
-    $("drawPrevBody").innerHTML=`<ol>${r0.map(m=>m.bye?`<li>${esc(m.a)}: bye</li>`:vs(m)).join("")}</ol>`+(t.format==="byes"?`<p class="hint">The byes were drawn at random. Shuffle the list to draw again.</p>`:"");
+    $("drawPrevBody").innerHTML=(t.format==="byes"?byePicker(n):"")+`<ol>${r0.map(m=>m.bye?`<li>${esc(m.a)}: bye</li>`:vs(m)).join("")}</ol>`;
   }
+}
+// Random byes: every player as a button, the ones with a bye lit; tap to take a bye away or give one
+function byePicker(n){
+  const b=byesNeeded(n), L=luckyP(n), short=b-L.length;
+  const msg=short?`Tap ${short===1?"the player":`${short} players`} who should get ${short===1?"it":"them"}.`
+    :`To change ${L.length===1?"the bye":"who gets a bye"}, tap a lit name to take ${L.length===1?"it":"their bye"} away, then tap who should get it instead. Shuffle the draw picks again at random.`;
+  return `<h4>Byes (${L.length} of ${b})</h4><div class="chips byepick">${S.players.map(p=>`<button type="button" data-bye="${esc(p)}" aria-pressed="${L.includes(p)}"${!short&&!L.includes(p)?" disabled":""}>${esc(p)}</button>`).join("")}</div><p class="hint">${msg}</p>`;
 }
 function tourHint(n){
   const base="Knockout, one against one. Matches are best of 3 (first to win 2 games), the semi-finals best of 5 and the final best of 7; the length can be changed when a match starts, and winners meet in the next round.";
@@ -174,7 +194,7 @@ function tourHint(n){
   if(K===n)return `${base} With ${n} players the draw follows the list: 1 v 2, 3 v 4…`;
   if(S.tourFormat==="byes"){
     const b=K*2-n;
-    return `${base} With ${n} players, ${b} player${b===1?"":"s"} picked at random get${b===1?"s":""} a bye and skip round 1. Byes only happen in round 1, so after that everyone plays every round.`+(n===3?" With 3 players that means the bye goes straight to the final.":"");
+    return `${base} With ${n} players, ${b} player${b===1?"":"s"} picked at random get${b===1?"s":""} a bye and skip round 1 (you can choose them yourself in the preview below). Byes only happen in round 1, so after that everyone plays every round.`+(n===3?" With 3 players that means the bye goes straight to the final.":"");
   }
   const per=qualiPer(n), f=freeP(n), fr=f?` ${f} plays no qualifying match and goes straight through, seeded just below the byes${S.tourFormat==="all"?"":" (so the top seed, as this format has no byes)"}.`:"";
   if(S.tourFormat==="all"){
@@ -185,7 +205,7 @@ function tourHint(n){
 }
 function setupStart(){
   const T=S.mode==="tournament", D=S.mode==="duo", n=S.players.length;
-  $("startBtn").disabled=T?n<2:D?!!teamProblem():n===0;
+  $("startBtn").disabled=T?n<2||byesShort(n)>0:D?!!teamProblem():n===0;
   $("startBtn").textContent=T?(liveCreating()?"Start live tournament":"Start tournament"):D?"Start duo game":n===1?"Start solo game":"Start game";
   if(D)$("teamHint").textContent=teamProblem()||"Ready. The partner chosen as 1st throws on the team's first turn.";
 }
@@ -1733,6 +1753,11 @@ $("meSel").addEventListener("change",()=>{if(S.live){S.live.me=$("meSel").value|
 $("soundOn").addEventListener("change",()=>{try{localStorage.setItem("toads31.sound",$("soundOn").checked?"on":"off")}catch(e){}if($("soundOn").checked)croak()});
 $("perSel").addEventListener("change",()=>{S.qualiPer=+$("perSel").value;save();render()});
 $("freeSel").addEventListener("change",()=>{S.freeP=$("freeSel").value;render()});
+$("drawPrevBody").addEventListener("click",e=>{
+  const b=e.target.closest("[data-bye]");if(!b||b.disabled)return;
+  const p=b.dataset.bye, L=luckyP(S.players.length);
+  S.lucky=L.includes(p)?L.filter(x=>x!==p):L.concat(p);save();render();
+});
 $("modeDuo").addEventListener("click",()=>{S.mode=S.practice="duo";if(!S.teams.length&&S.players.length>=2)addTeam();else render()});
 $("addTeamBtn").addEventListener("click",addTeam);
 $("teamList").addEventListener("input",e=>{const t=e.target.closest("input.tname");if(t){S.teams[+t.dataset.t].name=t.value;save();setupStart()}});

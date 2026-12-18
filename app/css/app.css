@@ -595,3 +595,8 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .bmini .l{text-decoration:line-through}
 .bmini i{font-style:normal;color:var(--chalk)}
 .bmini .btag{font-size:.85em;color:var(--chalk-yellow)}
+/* TV, 64 places while round 1 is on: two halves side by side, each with its round 1 and round 2 */
+.tvboard .bracket.split{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,.8fr);gap:.8em}
+.bround.half2{border-left:2px dashed rgba(236,236,228,.3);padding-left:.8em}
+/* A place still being played for: who could take it */
+.bm .bp.may span{font-size:.8em;font-style:italic}

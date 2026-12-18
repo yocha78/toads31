@@ -1301,29 +1301,39 @@ function qualiHTML(tv){
 }
 
 function bracketHTML(){
-  const t=TOUR();
-  // TV, 32-player bracket or bigger: once round 1 is over it folds into a narrow column of one-line results,
-  // so round 2 gets the room. With 64 places, once round 2 (16 matches) is over too, round 1 goes and round 2 folds.
-  let fold=-1;
-  if(TV)for(let ri=0;ri<t.rounds.length-1&&t.rounds[ri].length>=16&&t.rounds[ri].every(m=>m.winner);ri++)fold=ri;
-  const mini=fold>=0;
+  const t=TOUR(), R=t.rounds;
+  // TV, big brackets. 64 places: while round 1 is on the board splits in two halves, each showing only its half of
+  // round 1 and round 2; once round 1 is over it goes and the board is a 32 bracket from round 2. 32 places (or round 2
+  // of 64): once that round is over it folds into a narrow column of one-line results, so the next round gets the room.
+  const done=ri=>R[ri].every(m=>m.winner);
+  let from=0;
+  if(TV)while(from<R.length-1&&R[from].length>=32&&done(from))from++;
+  const split=TV&&from<R.length-1&&R[from].length>=32;
+  const fold=TV&&!split&&from<R.length-1&&R[from].length>=16&&done(from)?from:-1;
   const miniCol=(r,ri)=>`<div class="bround mini"><h3>${roundName(ri)}</h3><div class="bmatches">${r.map(m=>{
     if(m.bye)return `<div class="bmini"><span class="w">${LB(m,m.a)}</span> <i>bye</i></div>`;
     const lo=m.winner===m.a?m.b:m.a, sc=m.wo?"w/o":`${Math.max(m.wa,m.wb)}–${Math.min(m.wa,m.wb)}`;
     return `<div class="bmini"><span class="w">${LB(m,m.winner)}</span> <i>${sc}</i> <span class="l">${LB(m,lo)}</span>${m.lucky?` <small class="btag">(took the bye)</small>`:""}</div>`;
   }).join("")}</div></div>`;
-  let h=t.rounds.map((r,ri)=>{if(ri<fold)return "";if(ri===fold)return miniCol(r,ri);return `<div class="bround"><h3>${roundName(ri)}</h3><div class="bmatches">`+r.map(m=>{
-    const live=m.table!=null&&!m.winner;
+  // On the TV a place still being played for shows who could take it ("Ann / Bob")
+  const maybe=(ri,mi)=>{const f=TV&&ri>0&&R[ri-1][mi];return f&&!f.winner&&f.a&&f.b?`${LB(f,f.a)} / ${LB(f,f.b)}`:null};
+  const col=(ri,lo,hi,extra)=>`<div class="bround${extra||""}"><h3>${roundName(ri)}</h3><div class="bmatches">`+R[ri].slice(lo,hi).map((m,k)=>{
+    const mi=lo+k, live=m.table!=null&&!m.winner;
     const line=(name,w,isB)=>{
       if(isB&&m.bye)return `<div class="bp tbd"><span>bye</span></div>`;
-      if(!name)return `<div class="bp tbd"><span>?</span></div>`;
+      if(!name){const may=maybe(ri,2*mi+(isB?1:0));return `<div class="bp tbd${may?" may":""}"><span>${may||"?"}</span></div>`}
       const cls=m.winner?(m.winner===name?" w":" l"):"";
       return `<div class="bp${cls}${!TV&&name===ME()?" me":""}"><span>${LB(m,name)}${isB&&m.lucky?` <small class="btag">took the bye</small>`:""}</span>${m.bye?"":`<span class="s">${m.wo?(m.winner===name?"w/o":""):w}</span>`}</div>`;
     };
     return `<div class="bm${live?" now":""}">${live?`<span class="tb">${TN(m.table)}</span>`:""}${line(m.a,m.wa,false)}${line(m.b,m.wb,true)}</div>`;
-  }).join("")+`</div></div>`}).join("");
+  }).join("")+`</div></div>`;
+  if(split){
+    const n=R[from].length/2, half=(lo,cls)=>col(from,lo,lo+n,cls)+col(from+1,lo/2,(lo+n)/2);
+    return `<div class="bracket split">${half(0,"")}${half(n," half2")}</div>`;
+  }
+  let h=R.map((r,ri)=>ri<from?"":ri===fold?miniCol(r,ri):col(ri,0,r.length)).join("");
   if(t.champion)h+=`<div class="bround"><h3>Champion</h3><div class="bmatches"><div class="bm champ"><div class="bp w">${TOAD}<span>${esc(t.champion)}</span></div></div></div></div>`;
-  return `<div class="bracket${mini?" mini1":""}">${h}</div>`;
+  return `<div class="bracket${fold>=0?" mini1":""}">${h}</div>`;
 }
 
 // Practice games can be shown on a big screen (online only), from the game screen or the throwing order

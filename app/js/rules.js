@@ -421,13 +421,19 @@ function setResult(tour,r){
 // ri -1 = qualifying round, 0.. = knockout rounds
 const allMatches=tour=>[...(tour.quali?tour.quali.matches.map((m,mi)=>({m,ri:-1,mi})):[]),...tour.rounds.flatMap((r,ri)=>r.map((m,mi)=>({m,ri,mi})))];
 const ready=m=>m.a&&m.b&&!m.winner;
-// Give free tables to matches whose two players are known, earliest round first.
+// Order a knockout round is called to the tables in: top and bottom half of the bracket in turn, and the same
+// inside each half (8 matches → 1,5,3,7,2,6,4,8), so both sides of the draw move on together for the suspense
+const spread=n=>{let o=[0];while(o.length<n)o=o.flatMap(i=>[i,i+o.length]);return o.filter(i=>i<n)};
+// Every match in the order it is played: qualifying as drawn, then each knockout round, halves taking turns
+const playOrder=tour=>[...(tour.quali?tour.quali.matches.map((m,mi)=>({m,ri:-1,mi})):[]),
+  ...tour.rounds.flatMap((r,ri)=>spread(r.length).map(mi=>({m:r[mi],ri,mi})))];
+// Give free tables to matches whose two players are known, earliest round first (in play order).
 // A player can only be at one table at a time (matters in the qualifying round).
 function assignTables(tour){
   const used=new Set(), busy=new Set();
   allMatches(tour).forEach(({m})=>{if(m.table!=null&&!m.winner){used.add(m.table);busy.add(m.a);busy.add(m.b)}});
   const wait=held(tour);
-  for(const {m,ri} of allMatches(tour)){
+  for(const {m,ri} of playOrder(tour)){
     if(!ready(m)||m.table!=null||wait&&ri>=1)continue;
     if(busy.has(m.a)||busy.has(m.b))continue;
     let k=0;while(k<tour.tables&&(used.has(k)||!tableOn(tour,k)))k++;
@@ -550,6 +556,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,bracketSize,topsOf,fmtOf,freeOf,held,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,bracketSize,topsOf,fmtOf,freeOf,held,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,playOrder,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

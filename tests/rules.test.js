@@ -224,10 +224,11 @@ test("table assignment: earliest round first, one table per player, capped by ta
   const t=T.buildTour(names(8),2,"knockout");
   assert.equal(t.tables,2);
   T.settle(t);T.assignTables(t);
-  assert.deepEqual(t.rounds[0].map(m=>m.table),[0,1,null,null]);
+  // top and bottom halves of the bracket take turns: matches 1 and 3 first, then 2 and 4
+  assert.deepEqual(t.rounds[0].map(m=>m.table),[0,null,1,null]);
   winMatch(t,t.rounds[0][0],"P1");
   T.assignTables(t);
-  assert.equal(t.rounds[0][2].table,0);
+  assert.equal(t.rounds[0][1].table,0);
   // a qualifying player is never on two tables at once
   const q=T.buildTour(names(5),8,"quali");
   T.settle(q);T.assignTables(q);
@@ -235,6 +236,21 @@ test("table assignment: earliest round first, one table per player, capped by ta
   const players=live.flatMap(m=>[m.a,m.b]);
   assert.equal(new Set(players).size,players.length);
   assert.equal(q.tables,2);
+});
+
+test("knockout rounds alternate the top and bottom halves of the bracket",()=>{
+  assert.deepEqual(T.playOrder(T.buildTour(names(16),8,"knockout")).filter(x=>x.ri===0).map(x=>x.mi),[0,4,2,6,1,5,3,7]);
+  // one table, 16 players: each new match comes from the other half to the last one
+  const t=T.buildTour(names(16),1,"knockout");T.settle(t);T.assignTables(t);
+  const seen=[];
+  while(seen.length<8){
+    const i=t.rounds[0].findIndex(m=>m.table===0&&!m.winner);seen.push(i);
+    winMatch(t,t.rounds[0][i],t.rounds[0][i].a);T.assignTables(t);
+  }
+  assert.deepEqual(seen,[0,4,2,6,1,5,3,7]);
+  // quarter-finals then go 1,3,2,4, semi-finals top then bottom
+  const qf=[];while(qf.length<4){const i=t.rounds[1].findIndex(m=>m.table===0&&!m.winner);qf.push(i);winMatch(t,t.rounds[1][i],t.rounds[1][i].a);T.assignTables(t)}
+  assert.deepEqual(qf,[0,2,1,3]);
 });
 
 test("tables are capped at the number of first-round matches",()=>{

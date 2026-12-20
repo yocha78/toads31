@@ -3,7 +3,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { json, readBody } from "./lib/http.mjs";
 import { listAll, add, update, remove, mergePlayers } from "./lib/directory.mjs";
-import { saveGame, getGame, recentGames, deleteGame, deleteGames } from "./lib/games.mjs";
+import { saveGame, getGame, recentGames, deleteGame, deleteGames, tournamentStats } from "./lib/games.mjs";
 import { login, isOrganiser, parameterStorePassword } from "./lib/auth.mjs";
 import { playerStats } from "./lib/stats.mjs";
 import { putScreen, getScreen } from "./lib/screens.mjs";
@@ -82,6 +82,8 @@ export function makeHandler(db = defaultDb, table = process.env.TABLE_NAME, getP
       const t = await getTournament(db, table, id(e), (e.queryStringParameters || {}).since);
       return t ? json(200, t.same ? t : { tournament: t }) : json(404, { error: "no such tournament" });
     },
+    // The TV's banner: best points per toad and most 8s so far, from the tournament's saved games
+    "GET /tournaments/{id}/stats": async e => json(200, { stats: await tournamentStats(db, table, id(e)) }),
     "POST /tournaments/{id}/tables/{n}/claim": async e => reply(await claimTable(db, table, id(e), e.pathParameters.n, readBody(e))),
     // A TV screen's megaphone: the other TVs showing the tournament play the same call
     "POST /tournaments/{id}/tables/{n}/call": async e => reply(await callTable(db, table, id(e), e.pathParameters.n, readBody(e))),

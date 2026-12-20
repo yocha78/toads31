@@ -156,6 +156,9 @@ Resources:
         ClaimTable:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: "/tournaments/{id}/tables/{n}/claim", Method: POST}
+        CallTable:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/tournaments/{id}/tables/{n}/call", Method: POST}
         ReleaseTable:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: "/tournaments/{id}/tables/{n}/release", Method: POST}

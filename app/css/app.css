@@ -364,6 +364,7 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 /* The TV preview from the setup: the way back is plain to see */
 .tvexit.prev{opacity:1;font-size:1rem;padding:6px 14px;color:var(--chalk-yellow);border-color:var(--chalk-yellow)}
 .tvswitch{opacity:.8;color:var(--chalk)}
+.tvsound{font-size:.9rem;padding:6px 14px;background:transparent;color:var(--chalk-yellow);border-color:var(--chalk-yellow)}
 .tvmsg{font-size:1.6em;text-align:center;align-self:center;margin:0}
 .tvmain{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.6fr);gap:1.4vw;min-height:0}
 .tvgames{display:flex;flex-direction:column;gap:.5em;min-width:0;min-height:0;overflow:hidden}

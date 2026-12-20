@@ -23,7 +23,7 @@ export function publicView(item) {
   for (const [n, c] of Object.entries(item.claims || {})) claims[n] = { tag: c.tag, at: c.at };
   return {
     id: item.id, name: item.name, venue: item.venue || null, created: item.created, status: item.status,
-    ver: item.ver, tour: JSON.parse(item.state), claims,
+    ver: item.ver, tour: JSON.parse(item.state), claims, calls: item.calls || [],
   };
 }
 
@@ -162,6 +162,22 @@ export async function claimTable(db, table, id, n, input, now = new Date()) {
     if (item.claims[k] && !b.takeover) return { reply: { status: 409, body: { error: "another phone is scoring this table", claimed: true } } };
     item.claims[k] = { hash: sha(token), tag, at: now.toISOString() };
     return { write: true, reply: { status: 200, body: { token, tag, table: k } } };
+  });
+}
+
+// A TV screen called the players to table n (the megaphone): every other TV showing the tournament plays the
+// same call when it next polls. The last few calls are kept, each numbered, with the screen that made it (from),
+// so the screen that made it doesn't play it twice and two calls close together both reach every TV.
+export async function callTable(db, table, id, n, input, now = new Date()) {
+  const from = typeof (input || {}).from === "string" ? input.from.slice(0, 40) : "";
+  return mutate(db, table, id, (item, tour) => {
+    const k = tableNo(tour, n);
+    if (k == null) return { reply: { status: 404, body: { error: "no such table" } } };
+    const shut = closed(item);
+    if (shut) return shut;
+    const calls = item.calls || [], last = calls.length ? calls[calls.length - 1].n : 0;
+    item.calls = [...calls, { n: last + 1, table: k, from, at: now.toISOString() }].slice(-5);
+    return { write: true, reply: { status: 200, body: { called: true, n: last + 1 } } };
   });
 }
 

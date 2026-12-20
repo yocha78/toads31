@@ -511,3 +511,45 @@ test("qualifying: a late player keeps the chosen top",()=>{
   assert.equal(T.addPlayer(t,"Late").ok,true);
   assert.equal(t.quali.K,16);assert.equal(t.rounds[0].length,8);
 });
+
+test("approve each round: every knockout round waits for the organiser's go",()=>{
+  const t=T.buildTour(names(8),4,"knockout",()=>0.5,2,null,null,null,true);T.settle(t);T.assignTables(t);
+  assert.ok(t.gate);
+  assert.equal(T.waitRound(t),1);
+  assert.ok(t.rounds[0].every(m=>m.table!=null),"round 1 starts straight away");
+  for(const m of t.rounds[0])winMatch(t,m,m.a);T.settle(t);T.assignTables(t);
+  assert.ok(t.rounds[1].every(m=>m.a&&m.b&&m.table==null),"semi-finals wait");
+  assert.ok(T.carryOn(t).ok);T.assignTables(t);
+  assert.ok(t.rounds[1].every(m=>m.table!=null),"semi-finals start");
+  assert.equal(T.waitRound(t),2);
+  for(const m of t.rounds[1])winMatch(t,m,m.a);T.settle(t);T.assignTables(t);
+  assert.equal(t.rounds[2][0].table,null,"final waits");
+  assert.equal(T.carryOn(t).ri,2);T.assignTables(t);
+  assert.ok(t.rounds[2][0].table!=null);
+  assert.equal(T.waitRound(t),null);
+  assert.match(T.carryOn(t).error,/no round is waiting/);
+});
+
+test("approve each round: the knockout waits after qualifying; with byes, round 2 still opens the byes window",()=>{
+  const q=T.buildTour(names(6),3,"quali",()=>0.5,2,null,null,null,true);T.settle(q);T.assignTables(q);
+  assert.equal(T.waitRound(q),0);
+  for(const m of q.quali.matches)winMatch(q,m,m.a);T.settle(q);T.assignTables(q);
+  assert.ok(q.rounds[0].every(m=>m.table==null),"knockout waits");
+  assert.ok(T.carryOn(q).ok);T.assignTables(q);
+  assert.ok(q.rounds[0].some(m=>m.table!=null));
+  assert.equal(T.waitRound(q),1);
+  const b=T.buildTour(names(6),3,"byes",()=>0.5,2,null,null,null,true);T.settle(b);
+  assert.ok(T.held(b));assert.ok(T.carryOn(b).ok);
+  assert.ok(!T.held(b));assert.equal(T.waitRound(b),2,"then the final waits too");
+});
+
+test("approve each round: turned on mid-tournament it holds only the rounds not begun; off lets them start",()=>{
+  const t=T.buildTour(names(8),4,"knockout");T.settle(t);T.assignTables(t);
+  assert.equal(T.waitRound(t),null);
+  winMatch(t,t.rounds[0][0],t.rounds[0][0].a);winMatch(t,t.rounds[0][1],t.rounds[0][1].a);T.settle(t);T.assignTables(t);
+  assert.ok(t.rounds[1][0].table!=null,"a semi-final is on");
+  T.setGate(t,true);
+  assert.equal(T.waitRound(t),2,"the semi-finals carry on, the final waits");
+  T.setGate(t,false);
+  assert.equal(T.waitRound(t),null);
+});

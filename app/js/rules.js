@@ -95,7 +95,7 @@ const freeOf=(names,per,free)=>per===1&&names.length%2?(names.includes(free)?fre
 const topsOf=n=>{const a=[];if(knockSize(n)<n)for(let k=knockSize(n);k>=2;k/=2)a.push(k);return a};
 // lucky: the players to get the byes in format "byes" (e.g. drawn earlier for a preview); random otherwise
 // top: format "quali" only, how many go through (one of topsOf), else the largest
-function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=null,top=null){
+function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=null,top=null,gate=false){
   const n=names.length, byes=knockSize(n)<n&&format==="byes", quali=knockSize(n)<n&&!byes, all=quali&&format==="all";
   const cut=quali&&!all&&top!==knockSize(n)&&topsOf(n).includes(top)?top:null;
   const K=all?bracketSize(n):cut||knockSize(n);
@@ -135,6 +135,8 @@ function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=nu
   const tour={v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:byes?"byes":all?"all":quali?"quali":"knockout"};
   // With round-1 byes, round 2 waits for the organiser: until then, round-1 losers can take a bye (backIn)
   if((byes||all)&&rounds.length>1)tour.hold=true;
+  // The organiser approves each round before it starts
+  if(gate&&(rounds.length>1||quali))tour.gate=true;
   return tour;
 }
 // Round 1 of a knockout that qualifying fills: K slots for `n` qualifiers (n = K unless everyone goes through).
@@ -359,8 +361,19 @@ function grow(tour,name,res){
   settle(tour);assignTables(tour);
   return res;
 }
-// Round 2 is waiting for the organiser to carry on (only knockouts with round-1 byes)
-const held=tour=>!!tour.hold&&!tour.go&&tour.rounds.length>1;
+// Rounds that wait for the organiser: round 2 of knockouts with round-1 byes (tour.hold), and, when the organiser
+// asked to approve every round (tour.gate), each knockout round after the first (and round 1 after qualifying).
+// tour.upto = the last round they let start (tour.go: round 2, from before tour.upto).
+const gated=(tour,ri)=>!!tour.hold&&ri===1||!!tour.gate&&(ri>=1||ri===0&&!!tour.quali);
+const upTo=tour=>tour.upto!=null?tour.upto:tour.go?1:-1;
+// The round waiting for the organiser's go, or null: later rounds can't start before it
+function waitRound(tour){
+  if(tour.champion)return null;
+  for(let ri=upTo(tour)+1;ri<tour.rounds.length;ri++)if(ri>=0&&gated(tour,ri))return ri;
+  return null;
+}
+// Round 2 is waiting for the organiser to carry on and round-1 losers can still take a bye (knockouts with byes)
+const held=tour=>!!tour.hold&&waitRound(tour)===1;
 // Round-1 losers who can still take a bye: beaten in round 1, not removed, not back in already
 function backCandidates(tour){
   const out=tour.out||[], back=tour.back||[];
@@ -393,10 +406,23 @@ function backOut(tour,mi){
   settle(tour);freeTables(tour);assignTables(tour);
   return {ok:true};
 }
-// Organiser: round 2 can start (the byes left stay byes)
+// Organiser: the waiting round can start (with byes, the byes left stay byes) → {ok, ri} | {error}
 function carryOn(tour){
-  if(!held(tour))return {error:"round 2 isn't waiting"};
-  tour.go=true;settle(tour);assignTables(tour);
+  const w=waitRound(tour);
+  if(w==null)return {error:"no round is waiting"};
+  tour.upto=w;if(w===1)tour.go=true;
+  settle(tour);assignTables(tour);
+  return {ok:true,ri:w};
+}
+// Organiser: approve each round before it starts (on) or let rounds start on their own (off) → {ok}
+// Turned on mid-tournament, the rounds already under way carry on; the next one waits.
+function setGate(tour,on){
+  if(!on){delete tour.gate;assignTables(tour);return {ok:true}}
+  tour.gate=true;
+  const begun=ri=>ri<0?true:tour.rounds[ri].some(m=>!m.bye&&(m.table!=null||m.game||m.winner));
+  let u=upTo(tour);
+  for(let ri=Math.max(u+1,0);ri<tour.rounds.length;ri++)if(begun(ri))u=ri;
+  if(u>=0)tour.upto=u;
   return {ok:true};
 }
 // Names no longer playing (removed, beaten in the knockout, or replaced): one can come back in someone's place
@@ -432,9 +458,9 @@ const playOrder=tour=>[...(tour.quali?tour.quali.matches.map((m,mi)=>({m,ri:-1,m
 function assignTables(tour){
   const used=new Set(), busy=new Set();
   allMatches(tour).forEach(({m})=>{if(m.table!=null&&!m.winner){used.add(m.table);busy.add(m.a);busy.add(m.b)}});
-  const wait=held(tour);
+  const w=waitRound(tour);
   for(const {m,ri} of playOrder(tour)){
-    if(!ready(m)||m.table!=null||wait&&ri>=1)continue;
+    if(!ready(m)||m.table!=null||w!=null&&ri>=w)continue;
     if(busy.has(m.a)||busy.has(m.b))continue;
     let k=0;while(k<tour.tables&&(used.has(k)||!tableOn(tour,k)))k++;
     if(k>=tour.tables)break;
@@ -556,6 +582,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,bracketSize,topsOf,fmtOf,freeOf,held,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,playOrder,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,bracketSize,topsOf,fmtOf,freeOf,held,waitRound,setGate,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,playOrder,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

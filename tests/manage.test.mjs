@@ -438,3 +438,20 @@ test("someone knocked out who came back as a replacement under another name can 
   v = await tour();
   assert.deepEqual(T.lineup(v).filter(x => x.name === "Eddie").map(x => x.label).sort(), ["Eddie", "Eddie (Al replacement)"]);
 });
+
+test("approve each round: created with gate, the next round starts on carryOn; gate can be turned off", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const t = (await create(h, { players: ["Al", "Bo", "Cy", "Di"], gate: true })).body.tournament;
+  const edit = (body, token = org) => call(h, "PATCH /tournaments/{id}", { id: t.id, token, body });
+  const tour = async () => (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament.tour;
+  let v = await tour();
+  assert.equal(T.waitRound(v), 1);
+  assert.equal((await edit({ carryOn: true }, null)).status, 401);
+  assert.equal((await edit({ carryOn: true })).status, 200);
+  assert.equal(T.waitRound(await tour()), null);
+  assert.equal((await edit({ carryOn: true })).status, 409);
+  const u = (await create(h, { players: ["Al", "Bo", "Cy", "Di"], gate: true })).body.tournament;
+  assert.equal((await call(h, "PATCH /tournaments/{id}", { id: u.id, token: org, body: { gate: "yes" } })).status, 400);
+  assert.equal((await call(h, "PATCH /tournaments/{id}", { id: u.id, token: org, body: { gate: false } })).status, 200);
+  assert.equal(T.waitRound((await call(h, "GET /tournaments/{id}", { id: u.id })).body.tournament.tour), null);
+});

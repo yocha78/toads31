@@ -153,6 +153,9 @@ Resources:
         EndTournament:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: "/tournaments/{id}/end", Method: POST}
+        TournamentStats:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/tournaments/{id}/stats", Method: GET}
         ClaimTable:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: "/tournaments/{id}/tables/{n}/claim", Method: POST}

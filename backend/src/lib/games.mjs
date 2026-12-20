@@ -261,3 +261,31 @@ export async function linkTournamentGames(db, table, tournamentId, name, savedAs
   }
   return { player: { id: player.id, name: player.name }, linked: metas.length };
 }
+
+// A live tournament's leaders so far, from its saved games (the TV's bottom banner):
+// best points per toad, and most throws of 8 (all four toads in the hole).
+// A saved game's turns never change, so each game's 8s are remembered while the function stays warm;
+// an undone win deletes the game, so it simply drops out.
+const eightsOf = new Map();
+export async function tournamentStats(db, table, tournamentId, top = 5) {
+  const metas = (await allMetas(db, table)).filter(m => m.tournament && m.tournament.id === tournamentId);
+  const per = new Map();
+  const row = name => { if (!per.has(name)) per.set(name, { name, pts: 0, toads: 0, eights: 0 }); return per.get(name); };
+  await Promise.all(metas.filter(m => !eightsOf.has(m.id)).map(async m => {
+    const e = {};
+    for (const t of await queryAll(db, table, `GAME#${m.id}`, "TURN#")) if (t.s === 8) e[t.who] = (e[t.who] || 0) + 1;
+    eightsOf.set(m.id, e);
+  }));
+  for (const m of metas) {
+    for (const p of m.players || []) { const r = row(p.name); r.pts += p.pts || 0; r.toads += p.toads || 0; }
+    for (const [name, n] of Object.entries(eightsOf.get(m.id))) row(name).eights += n;
+  }
+  const rows = [...per.values()];
+  return {
+    games: metas.length,
+    perToad: rows.filter(r => r.toads).map(r => ({ name: r.name, avg: Math.round(r.pts / r.toads * 100) / 100, toads: r.toads }))
+      .sort((a, b) => b.avg - a.avg || b.toads - a.toads || a.name.localeCompare(b.name)).slice(0, top),
+    eights: rows.filter(r => r.eights).map(r => ({ name: r.name, n: r.eights }))
+      .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, top),
+  };
+}

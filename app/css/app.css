@@ -355,7 +355,7 @@ a.btn:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 /* TV screen: a big chalkboard for the pub, all on one screen (fitTV shrinks a side whose text doesn't fit).
    Same look in light and dark. Sizes inside are in em so they shrink together. */
 body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
-.tv{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);gap:1.2vh;padding:1.6vh 1.6vw;font-size:clamp(13px,1.15vw,28px);font-family:var(--chalk-font);color:var(--chalk);overflow:hidden}
+.tv{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:1.2vh;padding:1.6vh 1.6vw;font-size:clamp(13px,1.15vw,28px);font-family:var(--chalk-font);color:var(--chalk);overflow:hidden}
 .tvhead{display:flex;align-items:baseline;gap:1.2em;min-width:0}
 .tvhead h1{font-family:var(--display);font-size:2em;color:var(--chalk);overflow-wrap:anywhere;min-width:0;line-height:1.1}
 .tvinfo{color:var(--chalk-dim);font-size:1.05em;flex:1}
@@ -408,6 +408,14 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .tvboard .tvqnote{font-size:.8em;margin:.4em .3em 0}
 .tvboard .qtab td{padding:.1em .4em}
 .tvlater{margin:0 .3em;color:var(--chalk-dim)}
+/* Bottom banner: leaders so far (one line, shrunk by fitTV to fit) */
+.tvstats{display:flex;gap:2.5em;align-items:baseline;white-space:nowrap;overflow:hidden;border-top:2px solid rgba(236,236,228,.3);padding-top:.5vh;min-width:0}
+.tvstats>div{display:flex;align-items:baseline;gap:.8em;min-width:0}
+.tvstats h3{margin:0;font-size:1em;color:var(--chalk-yellow);font-weight:700}
+.tvstats ol{list-style:none;margin:0;padding:0;display:flex;gap:1.3em}
+.tvstats li i{font-style:normal;color:var(--chalk-dim);margin-right:.35em}
+.tvstats li b{color:var(--chalk-yellow)}
+.tvnone8{color:var(--chalk-dim)}
 .tvchamp{display:flex;align-items:center;justify-content:center;gap:.8em;padding:.2em}
 .tvchamp .toad{width:2.6em;height:2.2em}
 .tvchamp span{display:block;color:var(--chalk-dim)}
@@ -419,6 +427,7 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
   .tvgames,.tvboard{overflow:visible}
   .tvboard .bracket{grid-auto-columns:minmax(110px,1fr);overflow-x:auto}
   .qsplit{grid-template-columns:1fr}
+  .tvstats,.tvstats>div,.tvstats ol{white-space:normal;flex-wrap:wrap}
 }
 .menext .toad{width:18px;height:15px;fill:var(--brass);vertical-align:-2px}
 .qtab .wd{font-size:.75em;opacity:.7}

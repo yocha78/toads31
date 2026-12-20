@@ -562,6 +562,22 @@ async function tvFetch(full){
   else if(!T.tour)T.error=r.offline?"No signal. Trying again…":"Can't open the tournament right now. Trying again…";
   render();
   tvHearCalls();
+  if(T.tour&&!T.statsBusy&&Date.now()-(T.statsAt||0)>TV_STATS_EVERY)tvFetchStats();
+}
+// The bottom banner: best points per toad and most 8s so far, from the tournament's finished games
+const TV_STATS_EVERY=20000;
+async function tvFetchStats(){
+  const T=TV;T.statsBusy=true;
+  const r=await ToadsApi.tour("GET",`/${T.id}/stats`);
+  T.statsBusy=false;T.statsAt=Date.now();
+  if(TV!==T)return;
+  if(r.status===200&&r.data&&r.data.stats){T.stats=r.data.stats;render()}
+}
+function tvStatsHTML(st){
+  if(!st||!st.games)return"";
+  const list=(a,v)=>a.map((r,i)=>`<li><i>${i+1}</i>${esc(r.name)} <b>${v(r)}</b></li>`).join("");
+  return `<div><h3>Points per toad</h3><ol>${list(st.perToad,r=>r.avg.toFixed(2))}</ol></div>
+    <div><h3>8 in one throw</h3>${st.eights.length?`<ol>${list(st.eights,r=>`×${r.n}`)}</ol>`:`<span class="tvnone8">Nobody yet</span>`}</div>`;
 }
 // Calls made on another TV showing the same tournament play here too, one after the other.
 // Calls made before this screen opened are not played; nor is this screen's own call (it already played it).
@@ -586,6 +602,8 @@ function renderTV(){
   $("tvMain").hidden=!t;
   $("tvTitle").textContent=t?T.name:"Toads 31";
   $("tvSound").hidden=!t||!!T.preview||!!T.soundOn||tvSoundAllowed();
+  const banner=t&&!T.preview?tvStatsHTML(T.stats):"";
+  $("tvStats").hidden=!banner;$("tvStats").innerHTML=banner;
   $("tvExit").textContent=T.preview?"Back to setup":"Exit";$("tvExit").classList.toggle("prev",!!T.preview);
   $("tvInfo").textContent=t&&T.preview?[T.venue,"Preview: how the TV looks when the tournament starts"].filter(Boolean).join(" · "):t?[T.venue,T.status==="ended"?"Ended":t.champion?"Finished":"Live",T.offline?"no signal, last scores shown":null].filter(Boolean).join(" · "):"";
   if(!t)return;
@@ -678,7 +696,7 @@ function croakJingle(){[[262,.34],[392,.34],[659,.7]].forEach(([f,d],i)=>croakNo
 const MEGAPHONE='<svg viewBox="0 0 24 24" width="1.3em" height="1.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13"/></svg>';
 // Everything stays on one screen: shrink the text of a side until it fits (no scrolling on a TV)
 function fitTV(){
-  for(const el of document.querySelectorAll(".tvgames,.tvboard")){
+  for(const el of document.querySelectorAll(".tvgames,.tvboard,.tvstats:not([hidden])")){
     let px=parseFloat(getComputedStyle($("tvView")).fontSize);
     el.style.fontSize=px+"px";
     while(px>7&&(el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1)){px*=.94;el.style.fontSize=px+"px"}

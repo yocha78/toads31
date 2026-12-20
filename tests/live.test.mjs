@@ -313,3 +313,22 @@ test("tournaments: up to 64 players, so 38 can qualify for a 32 knockout", async
   assert.equal(r.body.tournament.tour.quali.K, 32);
   assert.equal((await call(h, "POST /tournaments", { token, body: { name: "Too big", tables: 4, players: names(65) } })).status, 400);
 });
+
+test("tournaments: a TV's table call reaches every other TV through the tournament (last 5 kept)", async () => {
+  const { h } = setup();
+  const t = (await create(h)).body.tournament;
+  assert.deepEqual(t.calls, []);
+  const callAt = (n, from) => call(h, "POST /tournaments/{id}/tables/{n}/call", { id: t.id, n, body: { from } });
+  const r = await callAt(1, "tvA");
+  assert.equal(r.status, 200);
+  assert.equal(r.body.n, 1);
+  // The version moves on, so a TV polling with ?since sees the call
+  const seen = await call(h, "GET /tournaments/{id}", { id: t.id, query: { since: String(t.ver) } });
+  assert.deepEqual(seen.body.tournament.calls.map(c => [c.n, c.table, c.from]), [[1, 1, "tvA"]]);
+  assert.equal((await callAt(9, "tvA")).status, 404);
+  for (let i = 0; i < 6; i++) await callAt(i % 2, "tvB");
+  const now = (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament;
+  assert.deepEqual(now.calls.map(c => c.n), [3, 4, 5, 6, 7]);
+  await call(h, "POST /tournaments/{id}/end", { id: t.id, token: await orgToken(h) });
+  assert.equal((await callAt(0, "tvA")).status, 409);
+});

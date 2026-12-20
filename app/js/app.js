@@ -561,6 +561,23 @@ async function tvFetch(full){
   else if(r.status===200&&r.data&&r.data.same)T.seen=Date.now();
   else if(!T.tour)T.error=r.offline?"No signal. Trying again…":"Can't open the tournament right now. Trying again…";
   render();
+  tvHearCalls();
+}
+// Calls made on another TV showing the same tournament play here too, one after the other.
+// Calls made before this screen opened are not played; nor is this screen's own call (it already played it).
+const TV_FROM=Math.random().toString(36).slice(2,10);
+function tvHearCalls(){
+  const T=TV;if(!T||!T.tour||!Array.isArray(T.calls))return;
+  const top=T.calls.reduce((n,c)=>Math.max(n,c.n||0),0);
+  if(T.heard==null){T.heard=top;return}
+  const fresh=T.calls.filter(c=>c.n>T.heard&&c.from!==TV_FROM&&Date.now()-Date.parse(c.at)<5*60e3);
+  T.heard=Math.max(T.heard,top);
+  T.callQueue=(T.callQueue||[]).concat(fresh.map(c=>c.table));
+  tvNextCall();
+}
+function tvNextCall(){
+  const T=TV;if(!T||T.calling!=null||!(T.callQueue||[]).length)return;
+  tvCallTable(T.callQueue.shift(),true);
 }
 function renderTV(){
   const T=TV, t=T.tour;
@@ -568,6 +585,7 @@ function renderTV(){
   $("tvMsg").textContent=T.error||"Opening the tournament…";
   $("tvMain").hidden=!t;
   $("tvTitle").textContent=t?T.name:"Toads 31";
+  $("tvSound").hidden=!t||!!T.preview||!!T.soundOn||tvSoundAllowed();
   $("tvExit").textContent=T.preview?"Back to setup":"Exit";$("tvExit").classList.toggle("prev",!!T.preview);
   $("tvInfo").textContent=t&&T.preview?[T.venue,"Preview: how the TV looks when the tournament starts"].filter(Boolean).join(" · "):t?[T.venue,T.status==="ended"?"Ended":t.champion?"Finished":"Live",T.offline?"no signal, last scores shown":null].filter(Boolean).join(" · "):"";
   if(!t)return;
@@ -615,20 +633,24 @@ function tvCallOut(on){
    low, medium, high, then the call said twice
    ("Al and Bo are called to Garden for their match. I repeat, Al and Bo are called to Garden."). The browser speaks it (no sound file),
    in a British voice where the device has one. The call is also shown on the screen while it plays.
-   iPhones only allow sound and speech that start from a tap, so both are started here, inside the tap. */
-function tvCallTable(k){
+   iPhones only allow sound and speech that start from a tap, so both are started here, inside the tap.
+   The call is also sent to the server, and every other TV showing the tournament plays it (remote=true there):
+   those screens need one tap first ("Turn on sound"), as browsers don't let a page make sound before a tap. */
+function tvCallTable(k,remote){
   const T=TV, t=T&&T.tour;if(!t||T.calling!=null)return;
-  const hit=all().find(({m})=>m.table===k&&!m.winner&&!(m.game&&!m.game.done));if(!hit)return;
+  const hit=all().find(({m})=>m.table===k&&!m.winner&&!(m.game&&!m.game.done));if(!hit){if(remote)tvNextCall();return}
+  if(!remote){T.soundOn=true;if(!T.preview)ToadsApi.tour("POST",`/${T.id}/tables/${k}/call`,{from:TV_FROM})}
   const {m,ri}=hit, line=`${m.a} and ${m.b} are called to ${tname(k)}`;
   T.calling=k;render();
   $("tvCall").innerHTML=`<p><b>${LB(m,m.a)} and ${LB(m,m.b)}</b> → ${TN(k)}<span>${roundName(ri)} · please come to your table</span></p>`;
   $("tvCall").hidden=false;clearTimeout(T.callTimer);
   let over=false;
-  const finish=()=>{if(over)return;over=true;setTimeout(()=>{if(TV===T){T.calling=null;$("tvCall").hidden=true;render()}},800)};
-  freshAudio();croakJingle();
+  const finish=()=>{if(over)return;over=true;setTimeout(()=>{if(TV===T){T.calling=null;$("tvCall").hidden=true;render();tvNextCall()}},800)};
+  if(!remote)freshAudio();
+  croakJingle();
   const sp=window.speechSynthesis;
   if(!sp||!window.SpeechSynthesisUtterance){setTimeout(finish,5000);return}
-  try{sp.cancel();const u=new SpeechSynthesisUtterance(" ");u.volume=0;sp.speak(u)}catch(e){} // unlocks speech on iPhone
+  if(!remote)tvUnlockSpeech();
   setTimeout(()=>{
     try{
       const vs=sp.getVoices(), v=vs.find(v=>/en[-_]GB/i.test(v.lang)&&/female|google uk english female|serena|kate|libby|sonia|hazel|susan|martha|stephanie/i.test(v.name))||vs.find(v=>/en[-_]GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang));
@@ -639,7 +661,18 @@ function tvCallTable(k){
     }catch(e){finish()}
   },1800);
 }
-// The call jingle: three croaks rising like a do-mi-sol chime, timed by the sound clock (so they all start from the tap)
+// A silent word, said inside a tap, lets the page speak later on iPhone
+function tvUnlockSpeech(){try{const sp=window.speechSynthesis;sp.cancel();const u=new SpeechSynthesisUtterance(" ");u.volume=0;sp.speak(u)}catch(e){}}
+// "Turn on sound": one tap so this screen may play the calls made on another TV
+function tvSoundOn(){
+  const T=TV;if(!T)return;T.soundOn=true;
+  freshAudio();
+  try{const ctx=audioCtx();if(ctx){const b=ctx.createBuffer(1,1,ctx.sampleRate),src=ctx.createBufferSource();src.buffer=b;src.connect(ctx.destination);src.start()}}catch(e){}
+  if(window.speechSynthesis&&window.SpeechSynthesisUtterance)tvUnlockSpeech();
+  render();
+}
+// Where the browser says sound may play without a tap (some TV and desktop browsers), the button isn't needed
+function tvSoundAllowed(){try{return navigator.getAutoplayPolicy&&navigator.getAutoplayPolicy("audiocontext")==="allowed"}catch(e){return false}}
 // The call jingle: three croaks that are also notes of a chime, rising C4, G4, E5 (low, middle, high), the last one held
 function croakJingle(){[[262,.34],[392,.34],[659,.7]].forEach(([f,d],i)=>croakNote(i*.4,f,d))}
 const MEGAPHONE='<svg viewBox="0 0 24 24" width="1.3em" height="1.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13"/></svg>';
@@ -2021,6 +2054,7 @@ $("champNew").addEventListener("click",startTournament);
 $("tvPrevBtn").addEventListener("click",previewTV);
 // The TV screen: also shown offline as a preview from the setup
 $("tvNow").addEventListener("click",e=>{const b=e.target.closest("[data-call]");if(b)tvCallTable(+b.dataset.call)});
+$("tvSound").addEventListener("click",tvSoundOn);
 $("tvSwitch").addEventListener("click",()=>{if(TV){TV.showQuali=!TV.showQuali;render()}});
 $("tvExit").addEventListener("click",()=>{if(TV&&TV.preview){closeTV();return}try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}closeTV()});
 window.addEventListener("resize",()=>{if(TV)fitTV()});

@@ -14,7 +14,11 @@ import {
 
 const defaultDb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
-export function makeHandler(db = defaultDb, table = process.env.TABLE_NAME, getPassword = parameterStorePassword()) {
+// One line per call in the function's log, for usage reports (see docs/api-call-log.md). No names, tokens or addresses.
+// Only on AWS, so the tests stay quiet.
+const logLine = line => { if (process.env.AWS_LAMBDA_FUNCTION_NAME) console.log(JSON.stringify(line)); };
+
+export function makeHandler(db = defaultDb, table = process.env.TABLE_NAME, getPassword = parameterStorePassword(), log = logLine) {
   const ONE = { players: "player", venues: "venue" };
   const id = e => (e.pathParameters || {}).id;
   // Organiser-only routes answer 401 without a valid token
@@ -120,7 +124,7 @@ export function makeHandler(db = defaultDb, table = process.env.TABLE_NAME, getP
     if (r.status === "exists") return json(409, { error: "already exists", [one]: r.item });
     return json(201, { [one]: r.item });
   }
-  return async function handler(event) {
+  async function answer(event) {
     const route = routes[event.routeKey];
     if (!route) return json(404, { error: "not found" });
     try {
@@ -129,6 +133,27 @@ export function makeHandler(db = defaultDb, table = process.env.TABLE_NAME, getP
       console.error(event.routeKey, e);
       return json(500, { error: "something went wrong" });
     }
+  }
+  return async function handler(event) {
+    const start = Date.now(), res = await answer(event);
+    try {
+      const p = event.pathParameters || {}, q = event.queryStringParameters || {};
+      const line = { log: "call", route: event.routeKey || null, status: res.statusCode, ms: Date.now() - start };
+      if (p.id) line.id = p.id;
+      if (p.n) line.table = p.n;
+      // A poll (?since=<version>), and whether it found nothing new
+      if (q.since != null) {
+        line.poll = true;
+        if (typeof res.body === "string" && res.body.startsWith('{"same":true')) line.same = true;
+      }
+      // The kind of scoring change: start, turn, undo or undoWin
+      if (event.routeKey === "POST /tournaments/{id}/tables/{n}/play") {
+        const op = (readBody(event) || {}).op;
+        if (op && typeof op.t === "string") line.op = op.t.slice(0, 12);
+      }
+      log(line);
+    } catch { /* the log never stops an answer */ }
+    return res;
   };
 }
 

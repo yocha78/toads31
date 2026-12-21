@@ -4,7 +4,6 @@
   --brass:#b8862b; --brass-ink:#2a1d05; --line:#d5d9dc; --good:#2f7d4f; --bad:#b33a2e;
   --wood:#7a4a24; --wood-dark:#4a2c16; --scored:#5a3519; --leadtop:#a9afb4; --leadedge:#6f767b; --hole:#141617;
   --slate:#1f2a26; --chalk:#ecece4; --chalk-dim:rgba(236,236,228,.55); --chalk-yellow:#f2d36b; --chalk-red:#f08a7e;
-  --toad-crown:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 20'%3E%3Cpath d='M4.6 5.6 3.6 1.2 6.2 3.4 8 .4 9.8 3.4 12.4 1.2 11.4 5.6Z'/%3E%3Cmask id='m'%3E%3Crect width='16' height='20' fill='%23fff'/%3E%3Ccircle cx='4.5' cy='9.4' r='1.05'/%3E%3Ccircle cx='11.5' cy='9.4' r='1.05'/%3E%3C/mask%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='4.5' cy='9.7' r='2.6'/%3E%3Ccircle cx='11.5' cy='9.7' r='2.6'/%3E%3Cellipse cx='8' cy='15.2' rx='7' ry='4.6'/%3E%3C/g%3E%3C/svg%3E");
   --toad-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cmask id='m'%3E%3Crect width='16' height='14' fill='%23fff'/%3E%3Ccircle cx='4.5' cy='3.2' r='1.05'/%3E%3Ccircle cx='11.5' cy='3.2' r='1.05'/%3E%3C/mask%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='4.5' cy='3.5' r='2.6'/%3E%3Ccircle cx='11.5' cy='3.5' r='2.6'/%3E%3Cellipse cx='8' cy='9' rx='7' ry='4.6'/%3E%3C/g%3E%3C/svg%3E");
   --chalk-font:"Patrick Hand","Comic Sans MS",cursive; --chalk-display:"Cabin Sketch","Patrick Hand",cursive;
   --display:"Alfa Slab One",Georgia,serif; --body:"Atkinson Hyperlegible",system-ui,sans-serif;
@@ -232,7 +231,6 @@ ul.players li:last-child{border-bottom:0}
 .swap{padding:10px 10px;font-size:.85rem}
 .sheet .mem{display:inline-block;width:100%;font-family:var(--chalk-font);font-weight:400;font-size:.85rem;color:var(--chalk-dim);text-decoration:none}
 .sheet .mem .next{color:var(--chalk-yellow)}
-.sheet .win.n::before{height:.95em;vertical-align:-.04em;-webkit-mask-image:var(--toad-crown);mask-image:var(--toad-crown)}
 .sheet .on.n .mem{text-decoration:none}
 .sheet .pstats{display:flex;flex-direction:column;gap:6px;padding-block:6px;border-top:2px solid rgba(236,236,228,.35)}
 .pst{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 6px;text-align:left}

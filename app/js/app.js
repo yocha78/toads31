@@ -1627,7 +1627,7 @@ const ringIf=n=>n>0&&n<=8?`<span class="ring" title="Can win this turn">${n}</sp
 function columns(final,winner,g=G(),wins=matchWins,from=1){
   const P=g.gp, idx=P.map((_,i)=>i);
   const on=i=>final?i===winner:i===g.cur;
-  const cell=(i,cls,html)=>`<div class="c ${cls}${on(i)?" on":""}${final&&i===winner?" win":""}">${html}</div>`;
+  const cell=(i,cls,html)=>`<div class="c ${cls}${on(i)?" on":""}">${html}</div>`;
   const byRound=idx.map(i=>{const m={};g.hist.forEach(h=>{if(h.p===i)m[h.round]=h});return m});
   const maxR=g.hist.reduce((a,h)=>Math.max(a,h.round),0);
   const head=i=>{

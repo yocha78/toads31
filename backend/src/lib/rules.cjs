@@ -16,7 +16,16 @@ function finishChoices(s,toads){
   return Array.from({length:toads-min+1},(_,i)=>min+i);
 }
 
-const newG=players=>({gp:players,rem:players.map(()=>TARGET),cur:0,hist:[],round:1,done:false});
+// gp = the columns on screen, left to right; lead = the column that throws first (rounds start with it)
+const newG=(players,lead=0)=>({gp:players,rem:players.map(()=>TARGET),cur:lead,hist:[],round:1,done:false,...(lead?{lead}:{})});
+// The players in the order they throw, from the one who throws first
+const throwOrder=g=>{const l=g.lead||0;return g.gp.slice(l).concat(g.gp.slice(0,l))};
+// A game of a two-player match. Game 1's throwing order fixes the columns (m.cols) for the whole match;
+// later games keep those columns and only change who throws first (order[0]).
+function matchG(m,order){
+  const c=m&&Array.isArray(m.cols)&&m.cols.length===order.length&&order.every(n=>m.cols.includes(n))?m.cols.slice():order.slice();
+  return newG(c,c.indexOf(order[0]));
+}
 
 // Whose throw it is: the player, or in Duo the partner whose go it is (partners alternate each team turn)
 function throwerOf(g,i){
@@ -37,7 +46,7 @@ function playTurn(g,s,used){
     if(g.rem[p]===0)return {p,s,before,bust,who,team,won:true};
   }
   g.cur=(p+1)%g.gp.length;
-  if(g.cur===0)g.round++;
+  if(g.cur===(g.lead||0))g.round++;
   return {p,s,before,bust,who,team,won:false};
 }
 // Take back the last turn; returns it, or undefined when there is none
@@ -505,7 +514,8 @@ function applyOp(tour,table,op){
     if(!Array.isArray(o)||o.length!==2||!o.includes(m.a)||!o.includes(m.b)||o[0]===o[1])return {error:"the order must list the match's two players"};
     if(op.to!=null&&!(Number.isInteger(op.to)&&op.to>=1&&op.to<=5))return {error:"games to win must be 1 to 5"};
     if((!g||restart)&&m.wa+m.wb===0)m.to=op.to!=null?op.to:Number.isInteger(m.to)?m.to:defaultToWin(tour,op.ri);
-    m.game=Object.assign(newG(o.slice()),{id:op.gameId,started:op.at||null});
+    if(m.wa+m.wb===0)m.cols=o.slice();
+    m.game=Object.assign(matchG(m,o),{id:op.gameId,started:op.at||null});
     return {ok:true};
   }
   if(!g||g.id!==op.gameId)return {error:"that game is not on this table",conflict:true};
@@ -555,7 +565,7 @@ function gameRecord(g,info){
     turns:g.hist.map(h=>({p:h.p,who:h.who||g.gp[h.p],s:h.s,c:h.c,bust:!!h.bust,before:h.before,round:h.round,at:h.at||null}))};
 }
 
-const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
+const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwOrder,matchG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
   mk,knockSize,bracketSize,topsOf,fmtOf,freeOf,held,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,playOrder,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

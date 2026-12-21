@@ -154,6 +154,7 @@ ul.players li:last-child{border-bottom:0}
 .winrow{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0}
 .win .trophy{flex:none;display:block;width:44px}
 .win .trophy .toad{width:44px;height:38px;display:block}
+.win .trophy .crown{width:20px;height:12px;display:block;margin:0 auto 1px;fill:var(--brass);position:relative}
 .win h2{font-size:.85rem}
 .win .who{font-family:var(--display);font-size:2.2rem;margin:4px 0;overflow-wrap:anywhere}
 .actions{display:flex;gap:8px;flex-wrap:wrap}

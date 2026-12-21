@@ -74,6 +74,34 @@ test("applyOp: a match played game by game, resends are harmless, stale changes 
   assert.equal(m.game.hist.length, 1);
 });
 
+test("applyOp: game 1's throwing order fixes the columns for the whole match", () => {
+  const tour = T.buildTour(["Al", "Bo", "Cy", "Di"], 2, "quali");
+  T.settle(tour); T.assignTables(tour);
+  const m = T.matchOf(tour, 0, 0), start = order => {
+    const id = uuid(); assert.ok(T.applyOp(tour, 0, { t: "start", ri: 0, mi: 0, gameId: id, order, ...(m.wa + m.wb ? {} : { to: 3 }) }).ok); return id;
+  };
+  const turn = (id, s) => assert.ok(T.applyOp(tour, 0, { t: "turn", ri: 0, mi: 0, gameId: id, expect: m.game.hist.length, id: uuid(), s }).ok);
+  // Game 1: Bo is closest to the hole, so Bo is the left column and throws first
+  start(["Bo", "Al"]);
+  assert.deepEqual(m.game.gp, ["Bo", "Al"]); assert.equal(m.game.cur, 0);
+  assert.deepEqual(m.cols, ["Bo", "Al"]);
+  m.game.done = true; T.recordGameWin(tour, m, m.game, "Bo");
+  // Game 2: Al throws first, but stays in the right column; the round turns over after both have thrown
+  const g2 = start(["Al", "Bo"]);
+  assert.deepEqual(m.game.gp, ["Bo", "Al"]); assert.equal(m.game.cur, 1);
+  assert.equal(T.throwerOf(m.game, m.game.cur), "Al");
+  assert.deepEqual(T.throwOrder(m.game), ["Al", "Bo"]);
+  turn(g2, 2); assert.equal(m.game.cur, 0); assert.equal(m.game.round, 1);
+  turn(g2, 2); assert.equal(m.game.cur, 1); assert.equal(m.game.round, 2);
+  assert.deepEqual(m.game.hist.map(h => [m.game.gp[h.p], h.round]), [["Al", 1], ["Bo", 1]]);
+  T.applyOp(tour, 0, { t: "undo", ri: 0, mi: 0, gameId: g2, expect: 2, id: m.game.hist[1].id });
+  assert.equal(m.game.cur, 0); assert.equal(m.game.round, 1);
+  m.game.done = true; T.recordGameWin(tour, m, m.game, "Al");
+  // The deciding game, Bo closest to the hole again: same columns
+  start(["Bo", "Al"]);
+  assert.deepEqual(m.game.gp, ["Bo", "Al"]); assert.equal(m.game.cur, 0);
+});
+
 test("applyOp: an ambiguous finish needs the toads, and a match win moves the winner on", () => {
   const tour = T.buildTour(["Al", "Bo"], 1, "quali");
   T.settle(tour); T.assignTables(tour);

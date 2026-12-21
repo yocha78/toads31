@@ -1271,7 +1271,7 @@ function renderOrder(){
   $("toWinBox").hidden=!o.to;
   if(o.to){
     $("toWinBtns").innerHTML=[1,2,3,4,5].map(n=>`<button type="button" data-to="${n}" aria-pressed="${n===o.to}"><small>Best of</small>${n*2-1}</button>`).join("");
-    $("toWinHint").textContent=o.to===1?"Best of 1: one game decides the match.":`Best of ${o.to*2-1}: first to win ${o.to} games. The order is asked again only for a deciding game.`;
+    $("toWinHint").textContent=o.to===1?"Best of 1: one game decides the match.":`Best of ${o.to*2-1}: first to win ${o.to} games. Players keep these columns for the whole match; the order is asked again only for a deciding game.`;
   }
   renderScreenArea($("orderView"));
 }
@@ -1690,14 +1690,16 @@ function beginGame(order){
     if(!r.ok){NET.liveNote=`Can't start the game: ${r.error}.`;goHub();return}
     S.ord=null;S.last=null;S.stage="game";$("msg").textContent="";$("quitConfirm").hidden=true;render();return;
   }
-  const g=newG(order);
+  // Two-player matches keep game 1's columns for every game (only who throws first changes)
+  const tm=isTour()?M():null, pmNew=!isTour()&&S.ord&&S.ord.to;
+  const g=tm&&order.length===2?Toads.matchG(tm.wa+tm.wb===0?null:tm,order):!isTour()&&!pmNew&&PM()&&order.length===2?Toads.matchG(PM(),order):newG(order);
   if(S.mode==="duo"&&!isTour())g.members=Object.fromEntries(S.teams.map(t=>[t.name.trim(),[t.a,t.b]]));
   // Online, Single and Duo games are saved: they get an id, a start time and the venue
   if(NET.on&&!isTour()){g.id=newId();g.started=Date.now();g.venue=S.venue||null}
-  if(isTour()){const m=M();if(S.ord&&S.ord.to&&(!m.game||Toads.freshFirst(m)))m.to=S.ord.to;m.game=g}
+  if(isTour()){const m=M();if(S.ord&&S.ord.to&&(!m.game||Toads.freshFirst(m)))m.to=S.ord.to;if(m.wa+m.wb===0)m.cols=order.slice();m.game=g}
   else{
     // A practice match starts (or restarts) when its length was just chosen
-    if(S.ord&&S.ord.to){const [a,b]=S.ord.pending;S.pmTo=S.ord.to;S.pm=S.ord.to>1?{a,b,wa:0,wb:0,to:S.ord.to}:null}
+    if(S.ord&&S.ord.to){const [a,b]=S.ord.pending;S.pmTo=S.ord.to;S.pm=S.ord.to>1?{a,b,wa:0,wb:0,to:S.ord.to,cols:order.slice()}:null}
     else if(order.length!==2)S.pm=null;
     S.g=g;
   }
@@ -1715,7 +1717,7 @@ function openMatch(ri,mi){
 function nextMatchGame(m){
   const prev=m.game;
   if(gameNo(m)>1&&!Toads.decider(m)&&prev&&prev.done&&prev.gp.length===2){
-    const order=prev.gp.slice().reverse();
+    const order=Toads.throwOrder(prev).reverse();
     beginGame(order);
     if(S.stage==="game"){$("msg").textContent=`Game ${gameNo(m)}: order swapped, ${order[0]} throws first.`;$("msg").className="msg good"}
     return;
@@ -1727,7 +1729,7 @@ function nextMatchGame(m){
 function nextPracticeGame(pm){
   const prev=S.g;
   if(Toads.decider(pm)||!prev||prev.gp.length!==2){askOrder([pm.a,pm.b]);return}
-  const order=prev.gp.slice().reverse();
+  const order=Toads.throwOrder(prev).reverse();
   beginGame(order);
   $("msg").textContent=`Game ${gameNo(pm)}: order swapped, ${order[0]} throws first.`;$("msg").className="msg good";
 }

@@ -2,6 +2,7 @@
 const KEY=(window.TOADS_CONFIG||{}).stage==="test"?"toads31-test":"toads31", MAX_TABLES=8;
 // Game rules live in rules.js (window.Toads); this file is the page: state, screens and buttons.
 const {TARGET,coinsFor,newG,throwerOf,buildTour,gameNo,ready}=Toads;
+const CROWN=`<svg class="crown" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 13 1 2.5 7 7 12 0 17 7 23 2.5 21 13Z"/><circle cx="1" cy="2.5" r="1.4"/><circle cx="12" cy="1" r="1.4"/><circle cx="23" cy="2.5" r="1.4"/></svg>`;
 const TOAD=`<svg class="toad" viewBox="0 0 16 14" aria-hidden="true"><circle cx="4.5" cy="3.5" r="2.6"/><circle cx="11.5" cy="3.5" r="2.6"/><ellipse cx="8" cy="9" rx="7" ry="4.6"/><circle cx="4.5" cy="3.2" r="1" fill="var(--surface)"/><circle cx="11.5" cy="3.2" r="1" fill="var(--surface)"/></svg>`;
 /* State
    players: registered list · g: the single-mode game · tour: knockout bracket, each match holds its own game and table
@@ -1548,7 +1549,7 @@ function croakNote(at,f,dur){
 }
 function renderWin(){
   const g=G(), L=S.last||{name:g.gp[g.rem.indexOf(0)]||g.gp[0]}, m=M();
-  $("trophy").innerHTML=TOAD;
+  $("trophy").innerHTML=CROWN+TOAD;
   $("winName").textContent=L.name;
   celebrate(L.name+"|"+g.hist.length);
   $("results").innerHTML=columns(true,g.gp.indexOf(L.name));

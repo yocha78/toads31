@@ -41,6 +41,7 @@ Scoring web app for **Toad in the Hole**, the Sussex pub game, at `https://brigh
 ### 1.5 Throwing order
 - Before **every** game, each player (or one player per team) throws one toad. The scorer taps them from closest to the hole to furthest; closest throws first.
 - **Exception, tournament matches (24 Oct 2026):** game 2 of a match skips this step and swaps game 1's order (whoever threw first in game 1 throws second). A game 3 asks again.
+- **Columns fixed for the match (21 Dec 2026):** in a two-player (or two-duo) match, tournament or practice, game 1's throwing order fixes the columns on screen for every game of the match: whoever was closest to the hole in game 1 is the left column. Later games only change who throws first (rounds start with that player), so if Paul was closest in game 1, Paul stays on the left in game 2 while John throws first, and in a deciding game John stays on the right even if he is closest to the hole. Live tournaments keep this on the match (`cols`), set by the server from game 1's start.
 - When one is left, it is placed last automatically.
 - "Start over" and "Back" are available.
 - A solo game skips this step.

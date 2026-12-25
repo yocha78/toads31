@@ -697,3 +697,7 @@ body.noscroll{overflow:hidden}
   /* this whole panel is wide, so the tabs needn't stretch so far */
   #setup .seg.tabs button{padding:12px}
 }
+.gcard h4 .gname{display:flex;align-items:center;gap:.5em;color:var(--chalk);font-family:var(--chalk-display);font-size:1em}
+.gcard .gtab{background:var(--chalk-yellow);color:#1d2421;border-radius:.4em;padding:.05em .5em;font-family:inherit;font-size:1em}
+.gcard .gwait{color:var(--chalk-dim);font-weight:400;font-size:.75em;font-style:normal}
+.gcard.on{box-shadow:inset 0 0 0 2px rgba(242,211,107,.55);border-radius:6px}

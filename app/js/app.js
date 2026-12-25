@@ -64,6 +64,8 @@ function render(){
   document.body.classList.toggle("isorg",orgOn);
   // Manage screens only make sense while logged in
   if(!orgOn&&(S.stage==="venues"||S.manage)){S.manage=false;if(S.stage==="venues")S.stage="menu"}
+  // A match left open from a tournament that's gone (e.g. deleted while this phone was on it): back to the start screen
+  if(S.focus&&!isTour()){S.focus=null;S.ord=null;S.last=null;if(["game","win","order","bracket"].includes(S.stage))S.stage="setup"}
   if(S.live&&["game","win","order"].includes(S.stage)&&(!M()||!scoring()&&(S.stage!=="game"||!G()||G().done))){S.focus=null;S.ord=null;S.stage="bracket"}
   const v=views[S.stage];
   if(!v){S.stage="setup";return render()}
@@ -494,7 +496,7 @@ async function tourAction(id,kind,el){
       :await ToadsApi.tour("DELETE",`/${id}`+(withGames?"?games=delete":""),undefined,"required");
     const n=r.data&&r.data.gamesDeleted, games=n?` ${n} saved game${n===1?"":"s"} taken out of the stats.`:"";
     if(r.status===200){
-      if(S.live&&S.live.id===id){if(kind==="delete"){S.live=null;setHash(null)}else liveFetch(true)}
+      if(S.live&&S.live.id===id){if(kind==="delete"){dropLive();NET.toursFromLive=false;S.menuFrom="setup"}else liveFetch(true)}
       tourDone(kind==="restart"?`${t.name} starts again from the draw.${games}`:`Deleted ${t.name}.${games}`,true);
     }else tourDone(failMsg(r,kind==="restart"?"restart it":"delete it"),false);
   }
@@ -1063,7 +1065,9 @@ async function follow(id,only=null){
   if(liveHash()===id)setHash(null);
   render();
 }
-function leaveLive(){S.live=null;NET.liveNote="";setHash(null);S.focus=null;S.ord=null;S.last=null;S.stage="setup";render()}
+// Stop following the live tournament, and forget the table, match and throwing order this phone had open in it
+function dropLive(){S.live=null;NET.liveNote="";setHash(null);S.focus=null;S.ord=null;S.last=null}
+function leaveLive(){dropLive();S.stage="setup";render()}
 async function loadLiveList(){
   const r=await ToadsApi.tour("GET","");
   NET.liveList=r.status===200&&r.data?r.data.tournaments:null;

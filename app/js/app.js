@@ -107,6 +107,7 @@ function renderSetup(){
   $("tablesPlus").disabled=S.tables>=MAX_TABLES;
   $("playerList").innerHTML=S.players.map((p,i)=>`<li><span class="num">${i+1}</span><span class="pname">${esc(p)}${guestTag(p)}</span>${regBtn(p,i)}<button class="x" data-i="${i}" aria-label="Remove ${esc(p)}">Remove</button></li>`).join("");
   $("noPlayers").hidden=n>0;
+  $("playerCount").textContent=n?`(${n})`:"";
   $("noPlayers").textContent=T?"Add at least two players.":D?"Add players, then put them into teams of two below.":"Add one or more players.";
   $("shuffleBtn").hidden=!(T&&n>2);
   renderDrawPreview(T,n);
@@ -215,9 +216,13 @@ function luckyP(n){
 const byesShort=n=>{const b=byesNeeded(n);return b?b-luckyP(n).length:0};
 // Who goes straight through (1 qualifying match each, odd number of players): the organiser's pick, else the last
 const freeP=n=>Toads.freeOf(S.players,qualiPer(n),S.freeP);
+// The two-column layout for desktops and laptops (the same width as in app.css)
+const wide=matchMedia("(min-width:1000px)");
 // The matches the draw makes with the list as it stands, so the organiser can shuffle before starting
 function renderDrawPreview(T,n){
   $("drawPrev").hidden=!(T&&n>=3);$("tvPrevBtn").hidden=true;if($("drawPrev").hidden)return;
+  // A wide screen has room for the draw beside the list, so it starts open there
+  if(wide.matches&&!$("drawPrev").dataset.seen){$("drawPrev").open=true;$("drawPrev").dataset.seen="1"}
   const K=knockSize(n);
   const t=buildTour(S.players.slice(),S.tables,fmtNow(n),()=>0,qualiPer(n),freeP(n),luckyP(n),topArg(n),grpArg(n)), vs=m=>`<li>${esc(m.a)} v ${esc(m.b)}</li>`;
   if(t.quali&&t.quali.groups){

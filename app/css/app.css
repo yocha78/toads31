@@ -629,3 +629,31 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .tvboard .gcard h4 span{font-size:.8em}
 .tvboard .gcard .qtab{font-size:.8em}
 #grpSizeRow select,#grpPickRow select,#grpDealRow select,#grpTopRow select{flex:none;min-width:10.5em}
+/* Desktop and laptop: the setup spreads out into three columns (options, players, draw and start).
+   On a phone the column wrappers vanish (display:contents), so the phone layout is unchanged. */
+.setcol{display:contents}
+.pcount{display:none}
+@media (min-width:1000px){
+  .wrap:has(> #setup:not([hidden])){max-width:1320px;padding-inline:32px;padding-top:28px}
+  #setup{display:grid;grid-template-columns:minmax(330px,380px) minmax(0,1fr) minmax(320px,380px);gap:0;padding:0;overflow:visible}
+  #setup .setcol{display:flex;flex-direction:column;gap:12px;padding:22px;min-width:0}
+  #setup .setplayers{border-inline:1px solid var(--line)}
+  #setup .setgo{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}
+  .pcount{display:inline;color:var(--ink);letter-spacing:0}
+  /* players in two columns, so a 30-player pub night fits on one screen */
+  #playerList{display:block;columns:2 200px;column-gap:18px}
+  #playerList li{break-inside:avoid}
+  #playerList li,#playerList li:last-child{border-bottom:1px solid var(--line);padding-block:2px}
+  #playerList .x{padding-block:6px}
+  #playerList .x{opacity:.3;transition:opacity .12s}
+  #playerList li:hover .x,#playerList .x:focus-visible{opacity:1}
+  #playerList li:hover{background:var(--bg);border-radius:8px}
+  #setup .drawprev{background:var(--bg)}
+  #setup .drawprev ol{columns:1;padding-left:30px}
+  #setup .drawprev li{padding:2px 0;border-bottom:1px dashed var(--line)}
+  #setup #drawPrevBody{max-height:calc(100vh - 340px);overflow:auto}
+  #setup #startBtn{order:-1}
+  #setup .codebox{margin-top:auto}
+  /* this whole panel is wide, so the tabs needn't stretch so far */
+  #setup .seg.tabs button{padding:12px}
+}

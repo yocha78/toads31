@@ -16,7 +16,9 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;","
 
 // The tournament on screen: the TV screen's, a live one this phone follows (S.live, online only), or the local one (S.tour)
 let TV=null; // {id, name, venue, status, ver, tour, seen, offline, error} while the page is a TV screen (#tv-<code>)
-const TOUR=()=>TV&&TV.tour?TV.tour:S.live&&S.live.tour?S.live.tour:S.tour;
+// SHOW: a copy shown in place of the tournament for a moment (the knockout places while groups are on)
+let SHOW=null;
+const TOUR=()=>SHOW?SHOW:TV&&TV.tour?TV.tour:S.live&&S.live.tour?S.live.tour:S.tour;
 const isTour=()=>!!(S.live&&S.live.tour)||(S.mode==="tournament"&&!!S.tour);
 // ri -1 = qualifying round, 0.. = knockout rounds
 const matchAt=(ri,mi)=>ri<0?(TOUR().quali||{matches:[]}).matches[mi]||null:(TOUR().rounds[ri]||[])[mi]||null;
@@ -182,9 +184,10 @@ function grpWho(n,T){
 }
 function grpMatches(n){const o=Toads.groupOpts(n,S.grp);return Toads.splitGroups(S.players,o.size,o.block).reduce((a,g)=>a+g.length*(g.length-1)/2,0)}
 function renderGroups(on){
-  for(const id of ["grpSizeRow","grpPickRow","grpTopRow","grpDealRow","grpOneRow","grpHint"])$(id).hidden=!on;
+  for(const id of ["grpSizeRow","grpPickRow","grpTopRow","grpDealRow","grpOneRow","grpHint","grpFixRow"])$(id).hidden=!on;
   if(!on)return;
   const n=S.players.length, o=Toads.groupOpts(n,S.grp), T=grpTop(n), K=Toads.bracketSize(T);
+  $("grpFixRow").hidden=o.pick!=="pos";$("grpFix").value=o.fixed?"fixed":"results";
   setOpts("grpSize",Toads.groupSizes(n).map(s=>{const g=Toads.splitGroups(S.players,s,o.block), big=g.filter(x=>x.length===s).length;
     return `<option value="${s}"${s===o.size?" selected":""}>${s} (${g.length} groups)</option>`}).join(""));
   $("grpPick").value=o.pick;
@@ -239,7 +242,8 @@ function renderDrawPreview(T,n){
     $("tvPrevBtn").hidden=false;
     $("drawPrevSum").textContent=`${q.groups.length} groups, ${q.matches.length} group matches`;
     $("drawPrevBody").innerHTML=q.groups.map((g,i)=>`<h4>Group ${Toads.groupLetter(i)}</h4><p>${g.map(esc).join(", ")}</p>`).join("")
-      +`<p class="hint">Then ${q.all?`all ${n}`:`${Toads.goThrough(q)}`} play a knockout of ${q.K}${b?`, and the top ${b} get a bye`:""}. Two players from the same group don't meet in its first round.</p>`;
+      +`<p class="hint">Then ${q.all?`all ${n}`:`${Toads.goThrough(q)}`} play a knockout of ${q.K}${b?`, and the top ${b} get a bye`:""}. Two players from the same group don't meet in its first round.</p>`
+      +(q.fix?`<h4>Knockout round 1</h4><ol>${q.fix.map(([x,y])=>`<li>${esc(Toads.placeName(x))}${y?` v ${esc(Toads.placeName(y))}`:": bye"}</li>`).join("")}</ol>`:"");
   }else if(t.quali){
     $("tvPrevBtn").hidden=false;
     $("drawPrevSum").textContent=`${t.quali.matches.length} qualifying matches`;
@@ -288,7 +292,7 @@ function tourHint(n){
   }
   if(fmt==="groups"){
     const o=Toads.groupOpts(n,S.grp), G=Toads.groupCount(n,o.size), T=grpTop(n), K2=Toads.bracketSize(T), b=K2-T;
-    return `${base} With ${n} players there are ${G} groups of ${o.size}${n%G?` or ${o.size-1}`:""} first: everyone plays everyone in their group once${o.one?", each group at one table":""}. Then ${T===n?`all ${n} go`:o.pick==="pos"?`${T} go through (${grpWho(n,T)})`:`the ${T} best records overall go through`} into a seeded knockout${b?` of ${K2}, and the top ${b} get a bye through round 1`:""}. Records from groups of different sizes are compared by share of matches won, then games won − lost per match, then points per toad.`;
+    return `${base} With ${n} players there are ${G} groups of ${o.size}${n%G?` or ${o.size-1}`:""} first: everyone plays everyone in their group once${o.one?", each group at one table":""}. Then ${T===n?`all ${n} go`:o.pick==="pos"?`${T} go through (${grpWho(n,T)})`:`the ${T} best records overall go through`} into a seeded knockout${b?` of ${K2}, and the top ${b} get a bye through round 1`:""}. ${o.pick==="pos"?o.fixed?" The knockout places are fixed from the start (1st Group A v 2nd Group B…).":" The knockout places follow the results: the best group winner is seed 1.":""} Records from groups of different sizes are compared by share of matches won, then games won − lost per match, then points per toad.`;
   }
   const per=qualiPer(n), f=freeP(n), fr=f?` ${f} plays no qualifying match and goes straight through, seeded just below the byes${fmt==="all"?"":" (so the top seed, as this format has no byes)"}.`:"";
   if(fmt==="all"){
@@ -731,8 +735,14 @@ function renderTV(){
   $("tvChamp").innerHTML=t.champion?`<div class="tvchamp">${TOAD}<div><span>Champion</span><b>${esc(t.champion)}</b></div></div>`:"";
   // While qualifying is on, its table fills the board; the knockout appears once it is complete,
   // and a small button switches back to the final qualifying table (T.showQuali)
-  const done=!!t.quali&&qualiDone(), quali=t.quali&&(!done||T.showQuali);
-  $("tvSwitch").hidden=!done;
+  // Groups: before they finish, the button shows the knockout with the places the groups will fill (T.showKo)
+  const done=!!t.quali&&qualiDone(), grp=!!(t.quali&&t.quali.groups), ko=grp&&!done&&T.showKo, quali=t.quali&&!ko&&(!done||T.showQuali);
+  $("tvSwitch").hidden=!done&&!grp;
+  if(ko){
+    $("tvSwitch").textContent="Show the groups";$("tvQuali").innerHTML="";
+    $("tvBracket").innerHTML=`<p class="tvlater">${koPlacesNote(t.quali)}</p>`+withPlaces(t,bracketHTML);
+    fitTV();return;
+  }
   $("tvSwitch").textContent=quali?"Show the knockout":t.quali&&t.quali.groups?"Show the groups":"Show qualifying";
   $("tvQuali").innerHTML=quali?qualiHTML(true):"";
   $("tvBracket").innerHTML=quali?`<p class="tvlater">${t.quali.groups?`${done?"The groups are complete:":"Then"} ${Toads.goThrough(t.quali)} play a knockout of ${t.quali.K}${Toads.byeCount(t.quali)?` (the top ${Toads.byeCount(t.quali)} get a bye)`:""}:`:t.quali.all?`${done?"Qualifying is complete:":"Then"} all ${Toads.goThrough(t.quali)} play a knockout of ${t.quali.K}${Toads.byeCount(t.quali)?` (the top ${Toads.byeCount(t.quali)} get a bye)`:""}:`:done?`Qualifying is complete: the top ${t.quali.K} play the knockout,`:`Then the top ${t.quali.K} play a knockout:`} ${t.rounds.map((_,ri)=>roundName(ri).toLowerCase()).join(", ")}.</p>`:bracketHTML();
@@ -1486,7 +1496,7 @@ function renderHub(){
     const still=[m.a,m.b].filter(x=>playingNow.has(x));
     return `<li><span class="nm">${LB(m,m.a)} v ${LB(m,m.b)}</span><span class="nr">${roundName(ri,m)}</span><span class="pill idle">${Toads.waitRound(t)!=null&&ri>=Toads.waitRound(t)?"Waits for the organiser":still.length?`Waiting for ${still.map(esc).join(" & ")}`:"Table pending"}</span></li>`;
   }).join("");
-  $("bracket").innerHTML=bracketHTML();
+  $("bracket").innerHTML=t.quali&&t.quali.fix&&!qualiDone()?withPlaces(t,bracketHTML):bracketHTML();
   $("qualiWrap").hidden=!t.quali||only!=null;
   if(t.quali)$("quali").innerHTML=qualiHTML();
 }
@@ -1552,6 +1562,31 @@ function groupsHTML(tv){
   const head=`<button type="button" class="qhead" id="qualiToggle" aria-expanded="${open}"><h3>Groups</h3><span>${sum}</span><i class="chev" aria-hidden="true"></i></button>`;
   if(!open)return head;
   return `${head}<div class="ggrid">${cards}${race}</div><p class="qnote">${note}</p>`;
+}
+
+// Groups not finished yet: a copy of the tournament whose knockout shows the place each seed comes from
+// ("Winner #1" = the best group winner, "2nd #3" = the 3rd best second place; "Seed 5" when places don't count)
+const withPlaces=(t,fn)=>{SHOW=koPlaces(t);try{return fn()}finally{SHOW=null}};
+function koSeedName(q,s){
+  const G=q.groups.length, pos=!(q.grp&&q.grp.pick==="best")&&!q.all;
+  if(!pos)return `Seed ${s}`;
+  const lv=Math.ceil(s/G), k=s-(lv-1)*G, ord=n=>n===2?"2nd":n===3?"3rd":`${n}th`;
+  return `${lv===1?"Winner":ord(lv)} #${k}`;
+}
+function koPlaces(t){
+  const c=JSON.parse(JSON.stringify(t)), q=c.quali, R=c.rounds, seeds=Toads.seedOrder(q.K);
+  R[0].forEach((m,j)=>{
+    if(q.fix){m.a=Toads.placeName(q.fix[j][0]);m.b=m.bye?null:Toads.placeName(q.fix[j][1])}
+    else{m.a=koSeedName(q,seeds[2*j]);m.b=m.bye?null:koSeedName(q,seeds[2*j+1])}
+    m.table=null;delete m.as;
+    if(m.bye&&R[1]){m.winner=m.a;R[1][j>>1][j%2?"b":"a"]=m.a}
+  });
+  return c;
+}
+function koPlacesNote(q){
+  const G=q.groups.length, pos=!(q.grp&&q.grp.pick==="best")&&!q.all;
+  if(q.fix)return `The knockout places are fixed: "1st Group A" is the winner of group A.${q.fix.some(p=>p.some(x=>x&&x.k))?` "best 2nd #1" is the best of the second places that go through, decided by results.`:""}`;
+  return `Where the groups will place their players: ${pos?`"Winner #1" is the best of the ${G} group winners, "2nd #1" the best second place, and so on`:"seed 1 is the best record overall"}. Two players from the same group don't meet in round 1, so a pairing can still change.`;
 }
 
 function bracketHTML(){
@@ -2001,6 +2036,7 @@ $("setup").addEventListener("change",e=>{if(e.target.tagName==="SELECT"&&matchMe
 $("grpSize").addEventListener("change",()=>{S.grpTop=null;setGrp("size",+$("grpSize").value)});
 $("grpPick").addEventListener("change",()=>setGrp("pick",$("grpPick").value));
 $("grpTop").addEventListener("change",()=>{S.grpTop=+$("grpTop").value;save();render()});
+$("grpFix").addEventListener("change",()=>setGrp("fixed",$("grpFix").value==="fixed"));
 $("grpDeal").addEventListener("change",()=>setGrp("block",$("grpDeal").value==="block"));
 $("grpOne").addEventListener("change",()=>setGrp("one",$("grpOne").checked));
 $("meSel").addEventListener("change",()=>{if(S.live){S.live.me=$("meSel").value||null;S.live.meCalled=undefined;save();render()}});
@@ -2257,7 +2293,7 @@ $("tvPrevBtn").addEventListener("click",previewTV);
 // The TV screen: also shown offline as a preview from the setup
 $("tvNow").addEventListener("click",e=>{const b=e.target.closest("[data-call]");if(b)tvCallTable(+b.dataset.call)});
 $("tvSound").addEventListener("click",tvSoundOn);
-$("tvSwitch").addEventListener("click",()=>{if(TV){TV.showQuali=!TV.showQuali;render()}});
+$("tvSwitch").addEventListener("click",()=>{if(!TV)return;const q=TOUR().quali;if(q&&q.groups&&!Toads.qualiDone(TOUR()))TV.showKo=!TV.showKo;else TV.showQuali=!TV.showQuali;render()});
 $("tvExit").addEventListener("click",()=>{if(TV&&TV.preview){closeTV();return}try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}closeTV()});
 window.addEventListener("resize",()=>{if(TV)fitTV()});
 $("champChange").addEventListener("click",()=>{if(S.live){leaveLive();return}S.tour=null;S.stage="setup";render()});

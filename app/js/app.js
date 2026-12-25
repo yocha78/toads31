@@ -107,6 +107,7 @@ function renderSetup(){
   $("tablesPlus").disabled=S.tables>=MAX_TABLES;
   $("playerList").innerHTML=S.players.map((p,i)=>`<li><span class="num">${i+1}</span><span class="pname">${esc(p)}${guestTag(p)}</span>${regBtn(p,i)}<button class="x" data-i="${i}" aria-label="Remove ${esc(p)}">Remove</button></li>`).join("");
   $("noPlayers").hidden=n>0;
+  $("playerCount").textContent=n?`(${n})`:"";
   $("noPlayers").textContent=T?"Add at least two players.":D?"Add players, then put them into teams of two below.":"Add one or more players.";
   $("shuffleBtn").hidden=!(T&&n>2);
   renderDrawPreview(T,n);
@@ -215,9 +216,14 @@ function luckyP(n){
 const byesShort=n=>{const b=byesNeeded(n);return b?b-luckyP(n).length:0};
 // Who goes straight through (1 qualifying match each, odd number of players): the organiser's pick, else the last
 const freeP=n=>Toads.freeOf(S.players,qualiPer(n),S.freeP);
+// The two-column layout for desktops and laptops (the same width as in app.css)
+const wide=matchMedia("(min-width:1000px)");
+wide.addEventListener("change",()=>render());
 // The matches the draw makes with the list as it stands, so the organiser can shuffle before starting
 function renderDrawPreview(T,n){
   $("drawPrev").hidden=!(T&&n>=3);$("tvPrevBtn").hidden=true;if($("drawPrev").hidden)return;
+  // A wide screen has room for the draw beside the list, so it starts open there
+  if(wide.matches&&!$("drawPrev").dataset.seen){$("drawPrev").open=true;$("drawPrev").dataset.seen="1"}
   const K=knockSize(n);
   const t=buildTour(S.players.slice(),S.tables,fmtNow(n),()=>0,qualiPer(n),freeP(n),luckyP(n),topArg(n),grpArg(n)), vs=m=>`<li>${esc(m.a)} v ${esc(m.b)}</li>`;
   if(t.quali&&t.quali.groups){
@@ -316,9 +322,35 @@ function renderOnline(){
   // Tap to add: registered players matching what is typed, at most 12
   const q=nameKey($("nameInput").value.trim()), shown=free.filter(p=>!q||nameKey(p.name).includes(q)).slice(0,12);
   $("regBox").hidden=false;
+  // The A to Z picker: always there on a wide screen; on a phone it opens full screen from a button
+  const many=NET.players.length>0, pick=many&&(wide.matches||NET.pick);
+  $("regPick").hidden=!pick;$("regPick").classList.toggle("fullsheet",pick&&!wide.matches);document.body.classList.toggle("noscroll",pick&&!wide.matches);
+  $("regOpen").hidden=!many||wide.matches||!!q;
+  $("regOpen").innerHTML=`<b>Choose from registered players</b><span>${NET.players.length} registered, ${S.players.length} in the list</span>`;
+  if(pick)renderPicker();
+  if(wide.matches&&many){
+    $("regChips").innerHTML="";
+    $("regHint").textContent=NET.note||(NET.fresh?"":"Offline: last saved list.");$("regHint").hidden=!$("regHint").textContent;
+    return;
+  }
+  $("regHint").hidden=false;
+  // On a phone the suggestions only show while typing; the button above opens the full list
+  if(many&&!q)shown.length=0;
   $("regChips").innerHTML=shown.map(p=>`<button type="button" data-add="${esc(p.name)}">${esc(p.name)}</button>`).join("");
   $("regHint").textContent=NET.note||(!NET.players.length?(NET.fresh?"No registered players yet. Add a name, then tap Register to keep it for next time.":"Can't reach the players list. Names you add are guests for now."):
-    (shown.length?"Tap a registered player to add them.":q?"No registered player matches. Add them as a guest.":"Every registered player is in.")+(NET.fresh?"":" (Offline: last saved list.)"));
+    (shown.length?"Tap a registered player to add them.":q?"No registered player matches. Add them as a guest.":"Type a name to add, or choose from the registered players.")+(NET.fresh?"":" (Offline: last saved list.)"));
+}
+// First letter for the A to Z headings, accents dropped (Émile goes under E)
+const initial=n=>{const c=String(n).normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().charAt(0).toUpperCase();return /[A-Z]/.test(c)?c:"#"};
+function renderPicker(){
+  const q=nameKey($("regSearch").value.trim()), inn=p=>S.players.some(x=>nameKey(x)===nameKey(p.name));
+  const all=NET.players.slice().sort(byName), shown=all.filter(p=>!q||nameKey(p.name).includes(q)), groups={};
+  for(const p of shown)(groups[initial(p.name)]||=[]).push(p);
+  const inCount=all.filter(inn).length;
+  $("regCount").textContent=`${inCount} of ${all.length} in`;
+  $("regAZ").innerHTML=[..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(l=>`<button type="button" data-az="${l}"${groups[l]?"":" disabled"}>${l}</button>`).join("");
+  $("regList").innerHTML=shown.length?Object.keys(groups).sort().map(l=>`<section class="reggrp" data-l="${l}"><h4>${l}</h4>${groups[l].map(p=>`<button type="button" class="regrow" data-add="${esc(p.name)}" aria-pressed="${inn(p)}"><span>${esc(p.name)}</span><i>${inn(p)?"In":"Add"}</i></button>`).join("")}</section>`).join("")
+    :`<p class="hint">No registered player matches. Close this and add them as a guest.</p>`;
 }
 async function registerPlayer(p){
   NET.saving[p]=true;NET.note="";render();
@@ -1965,6 +1997,17 @@ $("playerList").addEventListener("click",e=>{
   const b=e.target.closest("button[data-i]");if(b){const [nm]=S.players.splice(+b.dataset.i,1);delete S.wins[nm];render()}});
 if(NET.on){
   $("regChips").addEventListener("click",e=>{const b=e.target.closest("button[data-add]");if(b&&!S.players.includes(b.dataset.add)){S.players.push(b.dataset.add);$("nameInput").value="";NET.note="";render()}});
+  // The A to Z list: a tap adds a player, a second tap takes them out
+  $("regList").addEventListener("click",e=>{const b=e.target.closest("button[data-add]");if(!b)return;
+    const i=S.players.indexOf(b.dataset.add);
+    if(i<0)S.players.push(b.dataset.add);else{S.players.splice(i,1);delete S.wins[b.dataset.add]}
+    NET.note="";render()});
+  $("regAZ").addEventListener("click",e=>{const b=e.target.closest("button[data-az]");const g=b&&$("regList").querySelector(`[data-l="${b.dataset.az}"]`);
+    if(g){const L=$("regList");L.scrollTop+=g.getBoundingClientRect().top-L.getBoundingClientRect().top}});
+  $("regSearch").addEventListener("input",()=>renderPicker());
+  $("regOpen").addEventListener("click",()=>{NET.pick=true;$("regSearch").value="";render()});
+  $("regDone").addEventListener("click",()=>{NET.pick=false;render();$("regOpen").focus()});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&NET.pick&&!wide.matches){NET.pick=false;render()}});
   $("nameInput").addEventListener("input",()=>renderOnline());
   $("venueSelect").addEventListener("change",()=>{S.venue=$("venueSelect").value;save()});
   $("menuBtn").addEventListener("click",openMenu);

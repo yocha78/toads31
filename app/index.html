@@ -78,6 +78,8 @@
 
   <!-- SETUP -->
   <section id="setup" class="panel">
+    <!-- On a phone these three groups are one column; on a wide screen they sit side by side -->
+    <div class="setcol setopts">
     <div class="seg seg2 tabs" role="group" aria-label="Game type">
       <button type="button" id="modePractice" aria-pressed="true">Practice</button>
       <button type="button" id="modeTour" aria-pressed="false">Tournament</button>
@@ -160,7 +162,9 @@
       <p class="msg" id="liveMsg" aria-live="polite"></p>
       <div class="livenow" id="vtPickBox" hidden><ul id="vtPick"></ul></div>
     </div>
-    <h2>Players</h2>
+    </div>
+    <div class="setcol setplayers">
+    <h2>Players <span class="pcount" id="playerCount"></span></h2>
     <form id="addForm" class="row">
       <input type="text" id="nameInput" placeholder="Player name" maxlength="24" autocomplete="off" aria-label="Player name">
       <button class="primary" type="submit">Add</button>
@@ -169,6 +173,14 @@
     <div class="regbox" id="regBox" hidden>
       <p class="hint" id="regHint"></p>
       <div class="chips" id="regChips"></div>
+      <button type="button" class="regopen" id="regOpen" hidden></button>
+      <!-- Every registered player, A to Z: inline on a wide screen, a full-screen list on a phone -->
+      <div class="regpick" id="regPick" role="dialog" aria-label="Registered players" hidden>
+        <div class="regtop"><b>Registered players</b> <span class="hint" id="regCount"></span><button type="button" class="primary" id="regDone">Done</button></div>
+        <input type="search" id="regSearch" placeholder="Search registered players" autocomplete="off" aria-label="Search registered players">
+        <nav class="regaz" id="regAZ" aria-label="Jump to a letter"></nav>
+        <div class="reglist" id="regList"></div>
+      </div>
     </div>
     <ul class="players" id="playerList"></ul>
     <p class="empty" id="noPlayers">Add one or more players.</p>
@@ -178,6 +190,8 @@
       <button class="ghost" id="addTeamBtn">Add a team</button>
       <p class="hint" id="teamHint"></p>
     </div>
+    </div>
+    <div class="setcol setgo">
     <details class="drawprev" id="drawPrev" hidden>
       <summary><b>Preview the draw</b> <span class="hint" id="drawPrevSum"></span></summary>
       <div id="drawPrevBody"></div>
@@ -194,6 +208,7 @@
       </div>
       <p class="msg" id="codeMsg" aria-live="polite"></p>
     </form>
+    </div>
   </section>
 
   <!-- MENU (online only) -->

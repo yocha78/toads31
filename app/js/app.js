@@ -1524,8 +1524,11 @@ function groupsHTML(tv){
   const tr=(r,i)=>`<tr class="${lit(r)?"in":""}${!tv&&r.name===ME()?" me":""}"><td>${i+1}</td><td class="nm">${esc(r.label||r.name)}${r.out?` <span class="wd">withdrew</span>`:""}</td><td>${r.pl}</td><td>${r.w}</td><td>${gd(r)}</td><td>${avg(r)}</td></tr>`;
   const thead=`<thead><tr><th>#</th><th class="nm">Player</th><th title="Matches played">Pl</th><th title="Matches won">W</th><th title="Games won minus lost">+/−</th><th title="Points per toad">Avg</th></tr></thead>`;
   const tabs=Toads.groupTables(t);
+  // Where each group is playing now: its table(s), or waiting for one
   const cards=tabs.map(g=>{const left=q.matches.filter(m=>m.grp===g.g&&!m.winner).length;
-    return `<div class="gcard"><h4>${esc(g.name)}<span>${left?`${left} to play`:"done"}</span></h4><table class="qtab">${thead}<tbody>${g.rows.map(tr).join("")}</tbody></table></div>`}).join("");
+    const at=[...new Set(q.matches.filter(m=>m.grp===g.g&&!m.winner&&m.table!=null).map(m=>m.table))].sort((x,y)=>x-y);
+    const where=at.length?`<b class="gtab">${at.map(TN).join(" + ")}</b>`:left?`<i class="gwait">waiting for a table</i>`:"";
+    return `<div class="gcard${at.length?" on":""}"><h4><span class="gname">${esc(g.name)}${where}</span><span>${left?`${left} to play`:"done"}</span></h4><table class="qtab">${thead}<tbody>${g.rows.map(tr).join("")}</tbody></table></div>`}).join("");
   // The race for the last places: everyone at the group place where the cut falls, ranked across the groups
   const G=q.groups.length, full=Math.floor(T/G), rest=T-full*G, pos=q.grp&&q.grp.pick==="best"?0:full+1;
   const words=["winners","seconds","thirds","fourths","fifths","sixths","sevenths"];

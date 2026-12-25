@@ -487,7 +487,7 @@ test("tournaments without byes never wait for round 2",()=>{
 
 test("qualifying: the organiser picks how many go through (40 players, top 16)",()=>{
   assert.deepEqual(T.topsOf(40),[32,16,8,4,2]);
-  assert.deepEqual(T.topsOf(32),[]);
+  assert.deepEqual(T.topsOf(32),[16,8,4,2]);
   const t=T.buildTour(names(40),8,"quali",undefined,2,null,null,16), q=t.quali;
   assert.equal(q.K,16);assert.equal(q.top,16);
   assert.equal(t.rounds[0].length,8);assert.equal(t.rounds.length,4);
@@ -510,4 +510,26 @@ test("qualifying: a late player keeps the chosen top",()=>{
   T.settle(t);
   assert.equal(T.addPlayer(t,"Late").ok,true);
   assert.equal(t.quali.K,16);assert.equal(t.rounds[0].length,8);
+});
+
+test("4, 8, 16, 32… players: a qualifying round only when asked for, all through (seeding) or the top few",()=>{
+  assert.equal(T.buildTour(names(32),8,"quali").format,"knockout");
+  assert.equal(T.buildTour(names(32),8,"all").format,"knockout","no top: an older phone's format stays a knockout");
+  assert.equal(T.buildTour(names(32),8,"byes",undefined,2,null,null,16).format,"knockout");
+  // top 16 of 32
+  const t=T.buildTour(names(32),8,"quali",undefined,2,null,null,16);
+  assert.equal(t.format,"quali");assert.equal(t.quali.K,16);assert.equal(t.quali.top,16);assert.equal(t.quali.matches.length,32);
+  assert.equal(t.rounds[0].length,8);
+  // all 16 through: qualifying seeds a knockout of 16, no byes, no waiting for round 2
+  const a=T.buildTour(names(16),4,"all",undefined,2,null,null,16);
+  assert.equal(a.format,"all");assert.equal(a.quali.K,16);assert.equal(T.byeCount(a.quali),0);assert.equal(a.quali.top,16);
+  assert.ok(a.rounds[0].every(m=>!m.bye));assert.ok(!a.hold);
+  for(const m of a.quali.matches)winMatch(a,m,[m.a,m.b].sort()[0]);
+  T.settle(a);
+  const st=T.standings(a), seeds=T.seedOrder(16);
+  assert.deepEqual(a.rounds[0].map(m=>[m.a,m.b]),a.rounds[0].map((_,j)=>[st[seeds[2*j]-1].name,st[seeds[2*j+1]-1].name]));
+  // a late player during qualifying: 17 through, a bracket of 32 with byes
+  const b=T.buildTour(names(16),4,"all",undefined,2,null,null,16);T.settle(b);
+  assert.ok(T.addPlayer(b,"Late").ok);assert.equal(b.quali.K,32);assert.equal(T.byeCount(b.quali),15);
+  assert.equal(T.buildTour(names(2),1,"all",undefined,1,null,null,2).format,"knockout","2 players: just the final");
 });

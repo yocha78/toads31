@@ -231,6 +231,19 @@ test("qualifying: how many go through is chosen at the start, checked, listed an
     assert.equal(v.quali.K, 4); assert.equal(v.rounds[0].length, 2);
     assert.equal((await call(h, "POST /tournaments/{id}/restart", { id: t.id, token: org, body: {} })).status, 200);
   }
+  // 8 players: qualifying only when asked for, everyone through (top: 8) or the top 4, and kept by a restart
+  const eight = ten.slice(0, 8);
+  assert.equal((await create(h, { players: eight, top: 16 })).status, 400);
+  const e = (await create(h, { players: eight, format: "all", top: 8 })).body.tournament;
+  const f = (await create(h, { players: eight, top: 4 })).body.tournament;
+  const g = (await create(h, { players: eight, format: "all" })).body.tournament;
+  for (const _ of [0, 1]) {
+    const [ve, vf, vg] = [await tourOf(e.id), await tourOf(f.id), await tourOf(g.id)];
+    assert.equal(ve.format, "all"); assert.equal(ve.quali.K, 8);
+    assert.equal(vf.format, "quali"); assert.equal(vf.quali.K, 4);
+    assert.equal(vg.format, "knockout");
+    for (const x of [e, f]) assert.equal((await call(h, "POST /tournaments/{id}/restart", { id: x.id, token: org, body: {} })).status, 200);
+  }
 });
 
 test("byes: the organiser puts a round-1 loser into a bye, then carries on to round 2", async () => {

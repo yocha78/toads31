@@ -52,7 +52,7 @@ export async function createTournament(db, table, input, now = new Date()) {
   // Random byes: the players the organiser's preview drew for the byes (else drawn here)
   const lucky = Array.isArray(b.lucky) ? b.lucky.map(p => cleanName(p, 24)) : null;
   // Qualifying round: how many go through to the knockout (else as many as fit)
-  if (b.top != null && !Toads.topsOf(players.length).includes(b.top))
+  if (b.top != null && !Toads.topsOf(players.length).concat(players.length & (players.length - 1) ? [] : [players.length]).includes(b.top))
     return { status: "invalid", error: "top must be 2, 4, 8… and fewer than the players" };
   const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per, free, lucky, b.top == null ? null : b.top);
   if (b.first > 1) tour.first = b.first;

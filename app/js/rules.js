@@ -100,13 +100,18 @@ const qualiPers=n=>Array.from({length:Math.max(0,Math.min(6,n-1))},(_,i)=>i+1).f
 // The player who goes straight through: only with 1 qualifying match each and an odd number of players
 const freeOf=(names,per,free)=>per===1&&names.length%2?(names.includes(free)?free:names[names.length-1]):null;
 // Format "quali": how many can go through to the knockout, largest first (40 players: 32, 16, 8, 4, 2).
-// The largest is the default; a smaller one is kept on the tournament as q.top.
-const topsOf=n=>{const a=[];if(knockSize(n)<n)for(let k=knockSize(n);k>=2;k/=2)a.push(k);return a};
+// The largest is the default; a smaller one is kept on the tournament as q.top. With 4, 8, 16, 32… players
+// it is always smaller (32 players: 16, 8, 4, 2), and qualifying only happens when one of them is picked.
+const topsOf=n=>{const a=[];for(let k=knockSize(n)<n?knockSize(n):n/2;k>=2;k/=2)a.push(k);return a};
 // lucky: the players to get the byes in format "byes" (e.g. drawn earlier for a preview); random otherwise
-// top: format "quali" only, how many go through (one of topsOf), else the largest
+// top: how many go through (one of topsOf), else the largest; with 4, 8, 16… players see below
 function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=null,top=null,gate=false){
-  const n=names.length, byes=knockSize(n)<n&&format==="byes", quali=knockSize(n)<n&&!byes, all=quali&&format==="all";
-  const cut=quali&&!all&&top!==knockSize(n)&&topsOf(n).includes(top)?top:null;
+  // With 4, 8, 16, 32… players a qualifying round is optional, asked for with top: everyone through
+  // (format "all", top = n: qualifying only sets the seeding) or the top few (format "quali", top from topsOf).
+  // Without it, a straight knockout as the list stands.
+  const n=names.length, pow=knockSize(n)===n, opt=pow&&n>=4&&(format==="all"?top===n:format==="quali"&&topsOf(n).includes(top));
+  const byes=!pow&&format==="byes", quali=!pow&&!byes||opt, all=quali&&format==="all";
+  const cut=opt?top:quali&&!all&&top!==knockSize(n)&&topsOf(n).includes(top)?top:null;
   const K=all?bracketSize(n):cut||knockSize(n);
   const r0=[];
   if(quali)r0.push(...koFirst(K,all?n:K));
@@ -143,7 +148,7 @@ function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=nu
   }
   const tour={v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:byes?"byes":all?"all":quali?"quali":"knockout"};
   // With round-1 byes, round 2 waits for the organiser: until then, round-1 losers can take a bye (backIn)
-  if((byes||all)&&rounds.length>1)tour.hold=true;
+  if((byes||all&&K>n)&&rounds.length>1)tour.hold=true;
   // The organiser approves each round before it starts
   if(gate&&(rounds.length>1||quali))tour.gate=true;
   return tour;

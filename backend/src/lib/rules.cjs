@@ -76,7 +76,7 @@ const knockSize=n=>{let k=1;while(k*2<=n)k*=2;return k};
 // Smallest knockout size (2, 4, 8, 16, 32…) that holds the number of players
 const bracketSize=n=>{let k=1;while(k<n)k*=2;return k};
 // The format names a tournament can be built with; anything else is the default, "quali"
-const fmtOf=f=>f==="byes"||f==="all"?f:"quali";
+const fmtOf=f=>f==="byes"||f==="all"||f==="groups"?f:"quali";
 // Standard seeding: 1 v K, 2 v K-1… placed so seeds 1 and 2 can only meet in the final
 function seedOrder(K){let a=[1];while(a.length<K){const m=a.length*2+1;a=a.flatMap(x=>[x,m-x])}return a}
 
@@ -105,7 +105,9 @@ const freeOf=(names,per,free)=>per===1&&names.length%2?(names.includes(free)?fre
 const topsOf=n=>{const a=[];for(let k=knockSize(n)<n?knockSize(n):n/2;k>=2;k/=2)a.push(k);return a};
 // lucky: the players to get the byes in format "byes" (e.g. drawn earlier for a preview); random otherwise
 // top: how many go through (one of topsOf), else the largest; with 4, 8, 16… players see below
-function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=null,top=null,gate=false){
+// Format "groups": grp = {size, pick, one, block} (see groupOpts); top = how many go through (2 to n, n = everyone)
+function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=null,top=null,grp=null,gate=false){
+  if(format==="groups"&&groupSizes(names.length).length){const g=buildGroups(names,tables,top,grp);if(gate)g.gate=true;return g}
   // With 4, 8, 16, 32… players a qualifying round is optional, asked for with top: everyone through
   // (format "all", top = n: qualifying only sets the seeding) or the top few (format "quali", top from topsOf).
   // Without it, a straight knockout as the list stands.
@@ -156,9 +158,74 @@ function buildTour(names,tables,format,rand=Math.random,per=2,free=null,lucky=nu
 // Round 1 of a knockout that qualifying fills: K slots for `n` qualifiers (n = K unless everyone goes through).
 // Seeds above n don't exist, so the seed they would have met gets a bye (only ever the top seeds).
 function koFirst(K,n){const seeds=seedOrder(K);return Array.from({length:K/2},(_,j)=>{const m=mk(null,null);if(seeds[2*j+1]>n)m.bye=true;return m})}
-// Format "all": how many go through and how many of them get a bye
-const goThrough=q=>q.all?q.draw.length:q.K;
-const byeCount=q=>q.all?q.K-q.draw.length:0;
+// Format "all": how many go through and how many of them get a bye (groups: q.top go through, the rest of K are byes)
+const goThrough=q=>q.all?q.draw.length:q.groups?q.top:q.K;
+const byeCount=q=>q.K-goThrough(q);
+
+/* ---------- group stage (format "groups") ----------
+   Players are split into small groups; everyone in a group plays everyone else in it once. Then `top` players go
+   through to a seeded knockout of the next 2/4/8/16… (spare places are round-1 byes for the top seeds).
+   Options (grp):
+     size   3 to 8 players a group (groupSizes); groups differ by one player at most (43 in 4s: ten of 4, one of 3),
+            and none has fewer than 3
+     block  false (default): the list is dealt out like cards (1st to group A, 2nd to B…), so the top of the list is
+            spread across the groups; true: in blocks down the list (first 4 are group A…)
+     pick   "pos" (default): group places first: every group winner, then the best second places, and so on;
+            "best": the best records overall, whatever the group
+     one    true (default): each group plays all its matches at one table, groups taking turns when there are more
+            groups than tables; false: a group's matches go to any free table
+   Records from groups of different sizes are compared by share of matches won, then games won − lost per match,
+   then points per toad. In the knockout, two players from the same group don't meet in round 1 where it can be avoided. */
+const groupSizes=n=>[3,4,5,6,7,8].filter(s=>{const G=Math.ceil(n/s);return G>=2&&Math.ceil(n/G)===s&&Math.floor(n/G)>=3});
+const groupCount=(n,s)=>Math.ceil(n/s);
+function groupOpts(n,o){
+  o=o||{};const sizes=groupSizes(n);
+  return {size:sizes.includes(o.size)?o.size:sizes.includes(4)?4:sizes[0],pick:o.pick==="best"?"best":"pos",one:o.one!==false,block:!!o.block};
+}
+// How many can go through: 2 to the players (all of them); the default is the largest 2/4/8… up to two a group
+const groupTopDefault=(n,s)=>Math.min(knockSize(Math.min(n-1,2*groupCount(n,s))),knockSize(n));
+const groupLetter=i=>i<26?String.fromCharCode(65+i):String(i+1);
+// The groups as lists of names, in group order
+function splitGroups(names,s,block){
+  const n=names.length, G=groupCount(n,s), out=Array.from({length:G},()=>[]);
+  if(block){let i=0;for(let g=0;g<G;g++){const k=Math.floor(n/G)+(g<n%G?1:0);out[g]=names.slice(i,i+k);i+=k}}
+  else names.forEach((p,i)=>out[i%G].push(p));
+  return out;
+}
+// Everyone plays everyone in the group, in rounds (circle method), so nobody plays twice in a row where it can be helped
+function groupRounds(ps){
+  const a=ps.slice();if(a.length%2)a.push(null);
+  const k=a.length, rounds=[];
+  for(let r=0;r<k-1;r++){
+    const pr=[];
+    for(let i=0;i<k/2;i++){const x=a[i],y=a[k-1-i];if(x&&y)pr.push([x,y])}
+    rounds.push(pr);
+    a.splice(1,0,a.pop());
+  }
+  return rounds;
+}
+function buildGroups(names,tables,top,grp){
+  const n=names.length, o=groupOpts(n,grp), groups=splitGroups(names,o.size,o.block);
+  const T=Number.isInteger(top)&&top>=2&&top<=n?top:groupTopDefault(n,o.size), all=T===n, K=bracketSize(T);
+  // Round by round across the groups: round 1 of every group, then round 2…
+  const per=groups.map(groupRounds), matches=[];
+  for(let r=0;r<Math.max(...per.map(x=>x.length));r++)per.forEach((rs,g)=>(rs[r]||[]).forEach(([a,b])=>matches.push({...mk(a,b),games:[],grp:g})));
+  const q={matches,K,draw:names.slice(),groups,grp:o};
+  if(all)q.all=true;else q.top=T;
+  const rounds=[koFirst(K,T)];
+  while(rounds[rounds.length-1].length>1)rounds.push(Array.from({length:rounds[rounds.length-1].length/2},()=>mk(null,null)));
+  const tour={v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:"groups"};
+  if(K>T&&rounds.length>1)tour.hold=true;
+  return tour;
+}
+// The group a place is in (index), or -1
+const groupOf=(q,p)=>q&&q.groups?q.groups.findIndex(g=>g.includes(p)):-1;
+// Each group's table, best first: [{g, name:"Group A", rows:[standings rows]}]
+function groupTables(tour){
+  const q=tour.quali;if(!q||!q.groups)return [];
+  const st=standings(tour);
+  return q.groups.map((_,g)=>({g,name:`Group ${groupLetter(g)}`,rows:st.filter(r=>r.grp===g).sort((x,y)=>x.pos-y.pos)}));
+}
 
 // Qualifying table, best first: matches won, then games won minus lost, then average per toad,
 // then the result between the two if they played each other, then draw order.
@@ -181,8 +248,17 @@ function standings(tour){
   for(const r of Object.values(row))r.out=out.has(r.place);
   const h2h=(x,y)=>{const m=q.matches.find(m=>m.winner&&[placeOf(m,m.a),placeOf(m,m.b)].sort().join("\n")===[x.place,y.place].sort().join("\n"));return m?(placeOf(m,m.winner)===x.place?-1:1):0};
   // A player who withdrew drops to the bottom and can't go through
-  return Object.values(row).sort((x,y)=>x.out-y.out||y.w-x.w||(y.gw-y.gl)-(x.gw-x.gl)||avg(y)-avg(x)||h2h(x,y)||x.idx-y.idx)
-    .map(r=>({...r,avg:avg(r)}));
+  const cmp=(x,y)=>x.out-y.out||y.w-x.w||(y.gw-y.gl)-(x.gw-x.gl)||avg(y)-avg(x)||h2h(x,y)||x.idx-y.idx;
+  if(!q.groups)return Object.values(row).sort(cmp).map(r=>({...r,avg:avg(r)}));
+  // Groups: each group ranked on its own, then everyone in one list for the knockout: by group place first
+  // (pick "pos") or by record alone (pick "best"); records compare as shares so group sizes don't matter
+  const rows=Object.values(row);
+  for(const r of rows)r.grp=groupOf(q,r.place);
+  q.groups.forEach((_,g)=>rows.filter(r=>r.grp===g).sort(cmp).forEach((r,i)=>{r.pos=i+1}));
+  const share=r=>r.pl?r.w/r.pl:0, gd=r=>r.pl?(r.gw-r.gl)/r.pl:0;
+  const across=(x,y)=>x.out-y.out||share(y)-share(x)||gd(y)-gd(x)||avg(y)-avg(x)||x.grp-y.grp;
+  const best=q.grp&&q.grp.pick==="best";
+  return rows.sort((x,y)=>best?across(x,y)||x.pos-y.pos:x.pos-y.pos||across(x,y)).map(r=>({...r,avg:avg(r)}));
 }
 // Who stands for place p in the qualifying table: the current holder while p has qualifying matches to play,
 // otherwise the last one to play a qualifying match in that place
@@ -206,7 +282,9 @@ function settle(tour){
     const ord=done?st.map(r=>r.place):[];
     if(done&&q.free)ord.splice(byeCount(q),0,q.free);
     const at=s=>ord[s-1]||null;
-    R[0].forEach((m,j)=>{seat(tour,m,at(seeds[2*j]),m.bye?null:m.lucky||at(seeds[2*j+1]));if(m.bye)m.winner=m.a});
+    const pairs=R[0].map((m,j)=>[at(seeds[2*j]),m.bye||m.lucky?null:at(seeds[2*j+1])]);
+    if(done&&q.groups)apart(pairs,R[0].map((_,j)=>seeds[2*j+1]),p=>groupOf(q,p));
+    R[0].forEach((m,j)=>{seat(tour,m,pairs[j][0],m.bye?null:m.lucky||pairs[j][1]);if(m.bye)m.winner=m.a});
   }
   walkovers(tour,R[0]);
   const won=m=>m.winner?placeOf(m,m.winner):null;
@@ -218,6 +296,17 @@ function settle(tour){
     walkovers(tour,R[r]);
   }
   tour.champion=R[R.length-1][0].winner||null;
+}
+// Round 1 after groups: where both players of a pair come from the same group, swap the lower seed with the
+// lower seed of the nearest pair (by seed) where that splits both. pairs [[high, low|null]], low = their seeds.
+function apart(pairs,low,gOf){
+  const same=j=>pairs[j][1]&&gOf(pairs[j][0])===gOf(pairs[j][1]);
+  for(let j=0;j<pairs.length;j++){
+    if(!same(j))continue;
+    const ks=pairs.map((_,k)=>k).filter(k=>k!==j&&pairs[k][1]).sort((x,y)=>Math.abs(low[x]-low[j])-Math.abs(low[y]-low[j])||low[x]-low[y]);
+    const k=ks.find(k=>gOf(pairs[k][1])!==gOf(pairs[j][0])&&gOf(pairs[j][1])!==gOf(pairs[k][0]));
+    if(k!=null)[pairs[j][1],pairs[k][1]]=[pairs[k][1],pairs[j][1]];
+  }
 }
 // Put the players now holding places pa and pb (draw names) on match m, unless it has started
 const started=m=>!!(m.game||(m.winner&&!m.wo&&!m.bye));
@@ -333,6 +422,14 @@ function addPlayer(tour,name){
 }
 function addToQuali(tour,name){
   const q=tour.quali, out=tour.out||[], per=q.per||2;
+  // Groups: the newcomer joins the smallest group (the first of them) and plays everyone in it
+  if(q.groups){
+    const left=g=>q.groups[g].filter(p=>!out.includes(p)).length;
+    let g=0;for(let i=1;i<q.groups.length;i++)if(left(i)<left(g))g=i;
+    for(const p of q.groups[g]){if(out.includes(p))continue;const h=holder(tour,p), nm={...mk(h,name),games:[],grp:g};if(h!==p)nm.as={[h]:p};q.matches.push(nm)}
+    q.groups[g].push(name);
+    return grow(tour,name,{ok:true,extra:[],group:`Group ${groupLetter(g)}`});
+  }
   // One match each: the newcomer plays whoever was going straight through, or goes straight through themselves
   if(per===1){
     let free=false;
@@ -365,7 +462,7 @@ function addToQuali(tour,name){
 function grow(tour,name,res){
   const q=tour.quali;
   q.draw.push(name);tour.n++;
-  const K=q.all?bracketSize(tour.n):q.top||knockSize(tour.n);
+  const K=q.all?bracketSize(tour.n):q.groups?q.K:q.top||knockSize(tour.n);
   if(K!==q.K||q.all){
     q.K=K;
     const rounds=[koFirst(K,q.all?tour.n:K)];
@@ -473,11 +570,22 @@ function assignTables(tour){
   const used=new Set(), busy=new Set();
   allMatches(tour).forEach(({m})=>{if(m.table!=null&&!m.winner){used.add(m.table);busy.add(m.a);busy.add(m.b)}});
   const w=waitRound(tour);
+  // Groups at one table each (q.gt: group → its table, until the group has played all its matches)
+  const q=tour.quali, one=!!(q&&q.groups&&q.grp&&q.grp.one), gt=one?(q.gt=q.gt||{}):null;
+  if(one)for(const g of Object.keys(gt))if(!tableOn(tour,gt[g])||q.matches.every(m=>m.grp!==+g||m.winner))delete gt[g];
+  const kept=new Set(one?Object.values(gt):[]);
+  const freeK=()=>{let k=0;while(k<tour.tables&&(used.has(k)||kept.has(k)||!tableOn(tour,k)))k++;return k};
   for(const {m,ri} of playOrder(tour)){
     if(!ready(m)||m.table!=null||w!=null&&ri>=w)continue;
     if(busy.has(m.a)||busy.has(m.b))continue;
-    let k=0;while(k<tour.tables&&(used.has(k)||!tableOn(tour,k)))k++;
-    if(k>=tour.tables)break;
+    let k;
+    if(one&&ri<0&&m.grp!=null){
+      if(gt[m.grp]!=null){k=gt[m.grp];if(used.has(k))continue}
+      else{k=freeK();if(k>=tour.tables)continue;gt[m.grp]=k;kept.add(k)}
+    }else{
+      k=freeK();
+      if(k>=tour.tables)break;
+    }
     m.table=k;used.add(k);busy.add(m.a);busy.add(m.b);
   }
 }
@@ -487,8 +595,9 @@ const tableOn=(tour,k)=>k>=0&&k<tour.tables&&!(tour.off||[]).includes(k);
 // so two tournaments at one pub can share its numbered tables (e.g. 1-3 and 4-6)
 const pubTable=(tour,k)=>(tour.first||1)+k;
 const tableName=(tour,k)=>(tour.names&&tour.names[k])||`Table ${pubTable(tour,k)}`;
-function roundName(tour,ri){
-  if(ri<0)return "Qualifying";
+// m: a qualifying match, named after its group when there are groups
+function roundName(tour,ri,m){
+  if(ri<0)return m&&m.grp!=null?`Group ${groupLetter(m.grp)}`:"Qualifying";
   const fromEnd=tour.rounds.length-1-ri;
   return fromEnd===0?"Final":fromEnd===1?"Semi-finals":fromEnd===2?"Quarter-finals":`Round ${ri+1}`;
 }
@@ -597,6 +706,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwOrder,matchG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,bracketSize,topsOf,fmtOf,freeOf,held,waitRound,setGate,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,playOrder,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,bracketSize,topsOf,fmtOf,groupSizes,groupCount,groupOpts,groupTopDefault,groupLetter,splitGroups,groupTables,groupOf,freeOf,held,waitRound,setGate,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,playOrder,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

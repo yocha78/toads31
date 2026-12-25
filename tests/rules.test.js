@@ -513,7 +513,7 @@ test("qualifying: a late player keeps the chosen top",()=>{
 });
 
 test("approve each round: every knockout round waits for the organiser's go",()=>{
-  const t=T.buildTour(names(8),4,"knockout",()=>0.5,2,null,null,null,true);T.settle(t);T.assignTables(t);
+  const t=T.buildTour(names(8),4,"knockout",()=>0.5,2,null,null,null,null,true);T.settle(t);T.assignTables(t);
   assert.ok(t.gate);
   assert.equal(T.waitRound(t),1);
   assert.ok(t.rounds[0].every(m=>m.table!=null),"round 1 starts straight away");
@@ -531,14 +531,14 @@ test("approve each round: every knockout round waits for the organiser's go",()=
 });
 
 test("approve each round: the knockout waits after qualifying; with byes, round 2 still opens the byes window",()=>{
-  const q=T.buildTour(names(6),3,"quali",()=>0.5,2,null,null,null,true);T.settle(q);T.assignTables(q);
+  const q=T.buildTour(names(6),3,"quali",()=>0.5,2,null,null,null,null,true);T.settle(q);T.assignTables(q);
   assert.equal(T.waitRound(q),0);
   for(const m of q.quali.matches)winMatch(q,m,m.a);T.settle(q);T.assignTables(q);
   assert.ok(q.rounds[0].every(m=>m.table==null),"knockout waits");
   assert.ok(T.carryOn(q).ok);T.assignTables(q);
   assert.ok(q.rounds[0].some(m=>m.table!=null));
   assert.equal(T.waitRound(q),1);
-  const b=T.buildTour(names(6),3,"byes",()=>0.5,2,null,null,null,true);T.settle(b);
+  const b=T.buildTour(names(6),3,"byes",()=>0.5,2,null,null,null,null,true);T.settle(b);
   assert.ok(T.held(b));assert.ok(T.carryOn(b).ok);
   assert.ok(!T.held(b));assert.equal(T.waitRound(b),2,"then the final waits too");
 });
@@ -574,4 +574,92 @@ test("4, 8, 16, 32… players: a qualifying round only when asked for, all throu
   const b=T.buildTour(names(16),4,"all",undefined,2,null,null,16);T.settle(b);
   assert.ok(T.addPlayer(b,"Late").ok);assert.equal(b.quali.K,32);assert.equal(T.byeCount(b.quali),15);
   assert.equal(T.buildTour(names(2),1,"all",undefined,1,null,null,2).format,"knockout","2 players: just the final");
+});
+
+/* ---------- group stage ---------- */
+const playAllQuali=(tour,pick=m=>m.a)=>{for(const m of tour.quali.matches)if(!m.winner)winMatch(tour,m,pick(m))};
+test("groups: 43 players in 4s make 11 groups (ten of 4, one of 3), everyone plays everyone in the group",()=>{
+  assert.deepEqual(T.groupSizes(43),[4,5,6,7,8]);
+  assert.deepEqual(T.groupSizes(5),[]);
+  assert.deepEqual(T.groupSizes(6),[3]);
+  const t=T.buildTour(names(43),6,"groups",undefined,2,null,null,16,{size:4});
+  const q=t.quali;
+  assert.equal(t.format,"groups");
+  assert.equal(q.groups.length,11);
+  assert.deepEqual(q.groups.map(g=>g.length).sort(),[3,4,4,4,4,4,4,4,4,4,4]);
+  assert.equal(q.matches.length,10*6+3);
+  assert.equal(q.K,16);assert.equal(q.top,16);assert.equal(T.byeCount(q),0);
+  // dealt out like cards: P1 in group A, P2 in group B
+  assert.ok(q.groups[0].includes("P1")&&q.groups[1].includes("P2")&&q.groups[0].includes("P12"));
+  for(const [g,ps] of q.groups.entries())for(const a of ps)for(const b of ps)if(a<b)
+    assert.equal(q.matches.filter(m=>m.grp===g&&[m.a,m.b].sort().join()===[a,b].sort().join()).length,1);
+});
+test("groups: in blocks, the first players of the list make group A",()=>{
+  const t=T.buildTour(names(10),2,"groups",undefined,2,null,null,4,{size:5,block:true});
+  assert.deepEqual(t.quali.groups,[["P1","P2","P3","P4","P5"],["P6","P7","P8","P9","P10"]]);
+});
+test("groups: each group keeps one table, the others wait their turn",()=>{
+  const t=T.buildTour(names(43),6,"groups",undefined,2,null,null,16,{size:4});
+  T.settle(t);T.assignTables(t);
+  const on=t.quali.matches.filter(m=>m.table!=null);
+  assert.equal(on.length,6);
+  assert.deepEqual(on.map(m=>m.grp),[0,1,2,3,4,5]);
+  // group A finishes its first match: its next one comes to the same table
+  const a1=on[0], k=a1.table;winMatch(t,a1,a1.a);T.assignTables(t);
+  const next=t.quali.matches.find(m=>m.table===k&&!m.winner);
+  assert.equal(next.grp,0);
+  // group A done: its table goes to group G
+  for(const m of t.quali.matches.filter(m=>m.grp===0&&!m.winner)){if(m.table==null)T.assignTables(t);assert.equal(m.table,k);winMatch(t,m,m.a);T.assignTables(t)}
+  assert.equal(t.quali.matches.find(m=>m.table===k&&!m.winner).grp,6);
+});
+test("groups: without one table each, a group's matches can play side by side",()=>{
+  const t=T.buildTour(names(8),4,"groups",undefined,2,null,null,4,{size:4,one:false});
+  T.settle(t);T.assignTables(t);
+  assert.equal(t.quali.matches.filter(m=>m.table!=null).length,4);
+});
+test("groups: group winners then the best second places go through, no group-mates meet in round 1",()=>{
+  const t=T.buildTour(names(43),6,"groups",undefined,2,null,null,16,{size:4});
+  T.settle(t);
+  // the first-listed player of each pairing always wins
+  playAllQuali(t);
+  const st=T.standings(t), top=st.slice(0,16);
+  assert.equal(top.filter(r=>r.pos===1).length,11);
+  assert.equal(top.filter(r=>r.pos===2).length,5);
+  const r0=t.rounds[0];
+  assert.ok(r0.every(m=>m.a&&m.b));
+  assert.ok(r0.every(m=>T.groupOf(t.quali,m.a)!==T.groupOf(t.quali,m.b)));
+  assert.equal(new Set(r0.flatMap(m=>[m.a,m.b])).size,16);
+  assert.equal(T.groupTables(t).length,11);
+});
+test("groups: best records overall can leave a group with nobody through",()=>{
+  const t=T.buildTour(names(12),3,"groups",undefined,2,null,null,4,{size:4,pick:"best"});
+  T.settle(t);
+  // group A: P1 wins all; groups B, C: everyone wins one. P1's group-mates lose their other matches too
+  playAllQuali(t,m=>m.grp===0?([m.a,m.b].includes("P1")?"P1":m.a):m.a);
+  const st=T.standings(t);
+  assert.equal(st[0].name,"P1");
+});
+test("groups: top 2 of each group with byes, and everyone through",()=>{
+  const t=T.buildTour(names(43),6,"groups",undefined,2,null,null,22,{size:4});
+  assert.equal(t.quali.K,32);assert.equal(T.byeCount(t.quali),10);assert.ok(t.hold);
+  T.settle(t);playAllQuali(t);
+  assert.equal(t.rounds[0].filter(m=>m.bye).length,10);
+  assert.ok(T.standings(t).slice(0,22).every(r=>r.pos<=2));
+  const all=T.buildTour(names(43),6,"groups",undefined,2,null,null,43,{size:4});
+  assert.ok(all.quali.all);assert.equal(all.quali.K,64);assert.equal(T.goThrough(all.quali),43);
+});
+test("groups: a late player joins the smallest group and plays everyone in it",()=>{
+  const t=T.buildTour(names(43),6,"groups",undefined,2,null,null,16,{size:4});
+  T.settle(t);T.assignTables(t);
+  const small=t.quali.groups.findIndex(g=>g.length===3), before=t.quali.matches.length;
+  const r=T.addPlayer(t,"Late");
+  assert.ok(r.ok);assert.equal(r.group,`Group ${T.groupLetter(small)}`);
+  assert.equal(t.quali.matches.length,before+3);
+  assert.equal(t.quali.groups[small].length,4);
+  assert.equal(t.quali.K,16);
+});
+test("groups: matches are named after their group",()=>{
+  const t=T.buildTour(names(12),3,"groups",undefined,2,null,null,4,{size:4});
+  assert.equal(T.roundName(t,-1,t.quali.matches[0]),"Group A");
+  assert.equal(T.roundName(t,-1),"Qualifying");
 });

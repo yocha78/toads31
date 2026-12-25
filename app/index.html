@@ -94,7 +94,32 @@
     <div class="seg seg2" id="formatRow" role="group" aria-label="Tournament format" hidden>
       <button type="button" id="fmtQuali" aria-pressed="true">Qualifying round</button>
       <button type="button" id="fmtByes" aria-pressed="false">Random byes</button>
+      <button type="button" id="fmtGroups" aria-pressed="false" hidden>Groups</button>
     </div>
+    <div class="stepper" id="grpSizeRow" hidden>
+      <label for="grpSize"><b>Players in each group</b> <span class="hint">(all play all)</span></label>
+      <select id="grpSize"></select>
+    </div>
+    <div class="stepper" id="grpPickRow" hidden>
+      <label for="grpPick"><b>Who goes through</b></label>
+      <select id="grpPick">
+        <option value="pos">Group places first</option>
+        <option value="best">Best records overall</option>
+      </select>
+    </div>
+    <div class="stepper" id="grpTopRow" hidden>
+      <label for="grpTop"><b>Go through to the knockout</b> </label>
+      <select id="grpTop"></select>
+    </div>
+    <div class="stepper" id="grpDealRow" hidden>
+      <label for="grpDeal"><b>Groups from the list</b> <span class="hint">(from the list order)</span></label>
+      <select id="grpDeal">
+        <option value="deal">Dealt out</option>
+        <option value="block">In blocks</option>
+      </select>
+    </div>
+    <label class="check" id="grpOneRow" hidden><input type="checkbox" id="grpOne"> Each group plays at one table (groups take turns when there are more groups than tables)</label>
+    <p class="hint" id="grpHint" hidden></p>
     <div class="stepper" id="topRow" hidden>
       <label for="topSel"><b>Go through to the knockout</b> <span class="hint">(the best in qualifying, or everyone)</span></label>
       <select id="topSel"></select>
@@ -427,7 +452,7 @@
     <button class="ghost" id="undoWinBtn">Undo winning throw</button>
   </section>
   <p class="hint" id="syncNote" style="text-align:center" aria-live="polite" hidden></p>
-  <p class="hint" id="verLine" style="text-align:center">Version 21 Dec 2026 · Organiser starts each round</p>
+  <p class="hint" id="verLine" style="text-align:center">Version 25 Dec 2026 · Groups: small groups play all against all, then a knockout · Organiser starts each round</p>
 </div>
 
 <!-- TV SCREEN (#tv-<code>): one tournament for a big screen in the pub -->

@@ -468,3 +468,26 @@ test("approve each round: created with gate, the next round starts on carryOn; g
   assert.equal((await call(h, "PATCH /tournaments/{id}", { id: u.id, token: org, body: { gate: false } })).status, 200);
   assert.equal(T.waitRound((await call(h, "GET /tournaments/{id}", { id: u.id })).body.tournament.tour), null);
 });
+
+test("groups: options sent at the start are checked, listed and kept by a restart", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const players = Array.from({ length: 43 }, (_, i) => `P${i + 1}`);
+  assert.equal((await create(h, { players: players.slice(0, 5), format: "groups" })).status, 400, "too few for groups");
+  assert.equal((await create(h, { players, format: "groups", grp: { size: 9 } })).status, 400);
+  assert.equal((await create(h, { players, format: "groups", top: 44 })).status, 400);
+  const t = (await create(h, { players, tables: 6, format: "groups", top: 16, grp: { size: 4, pick: "pos", one: true } })).body.tournament;
+  const tourOf = async () => (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament.tour;
+  let v = await tourOf();
+  assert.equal(v.format, "groups"); assert.equal(v.quali.groups.length, 11); assert.equal(v.quali.top, 16);
+  assert.equal(v.quali.matches.filter(m => m.table != null).length, 6);
+  const row = (await call(h, "GET /tournaments", { token: org, query: { all: "1" } })).body.tournaments[0];
+  assert.equal(row.top, 16); assert.equal(row.grp.size, 4);
+  assert.equal((await call(h, "POST /tournaments/{id}/restart", { id: t.id, token: org, body: {} })).status, 200);
+  v = await tourOf();
+  assert.equal(v.quali.groups.length, 11); assert.equal(v.quali.top, 16); assert.equal(v.quali.grp.one, true);
+  // everyone through is kept too
+  const all = (await create(h, { players: players.slice(0, 12), format: "groups", top: 12, grp: { size: 3 } })).body.tournament;
+  assert.equal((await call(h, "POST /tournaments/{id}/restart", { id: all.id, token: org, body: {} })).status, 200);
+  const va = (await call(h, "GET /tournaments/{id}", { id: all.id })).body.tournament.tour;
+  assert.ok(va.quali.all); assert.equal(va.quali.groups.length, 4);
+});

@@ -52,9 +52,17 @@ export async function createTournament(db, table, input, now = new Date()) {
   // Random byes: the players the organiser's preview drew for the byes (else drawn here)
   const lucky = Array.isArray(b.lucky) ? b.lucky.map(p => cleanName(p, 24)) : null;
   // Qualifying round: how many go through to the knockout (else as many as fit)
-  if (b.top != null && !Toads.topsOf(players.length).concat(players.length & (players.length - 1) ? [] : [players.length]).includes(b.top))
+  // Groups: size, pick, one table each, blocks (see Toads.groupOpts); top is then 2 to the number of players
+  const groups = Toads.fmtOf(b.format) === "groups";
+  if (groups && !Toads.groupSizes(players.length).length) return { status: "invalid", error: "groups need at least 6 players" };
+  if (groups && b.grp != null && (typeof b.grp !== "object" || Array.isArray(b.grp))) return { status: "invalid", error: "grp must be an object" };
+  if (groups && b.grp && b.grp.size != null && !Toads.groupSizes(players.length).includes(b.grp.size))
+    return { status: "invalid", error: "grp.size must be a group size that works for these players" };
+  if (groups && b.top != null && !(Number.isInteger(b.top) && b.top >= 2 && b.top <= players.length))
+    return { status: "invalid", error: "top must be 2 to the number of players" };
+  if (!groups && b.top != null && !Toads.topsOf(players.length).concat(players.length & (players.length - 1) ? [] : [players.length]).includes(b.top))
     return { status: "invalid", error: "top must be 2, 4, 8… and fewer than the players" };
-  const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per, free, lucky, b.top == null ? null : b.top, b.gate === true);
+  const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per, free, lucky, b.top == null ? null : b.top, groups ? b.grp || null : null, b.gate === true);
   if (b.first > 1) tour.first = b.first;
   Toads.settle(tour); Toads.assignTables(tour);
   const created = now.toISOString();
@@ -115,7 +123,7 @@ export async function listAllTournaments(db, table) {
     const t = JSON.parse(item.state);
     return {
       id: item.id, name: item.name, venue: item.venue || null, created: item.created, status: item.status,
-      players: t.n, tables: t.tables - (t.off || []).length, first: t.first || 1, span: t.tables, champion: t.champion || null, format: t.format, per: t.quali ? t.quali.per || 2 : null, top: t.quali && t.quali.top || null,
+      players: t.n, tables: t.tables - (t.off || []).length, first: t.first || 1, span: t.tables, champion: t.champion || null, format: t.format, per: t.quali ? t.quali.per || 2 : null, top: t.quali && (t.quali.all && t.quali.groups ? t.n : t.quali.top) || null, grp: t.quali && t.quali.grp || null,
       played: Toads.allMatches(t).filter(({ m }) => m.winner && !m.bye).length,
     };
   });
@@ -253,7 +261,7 @@ function renameIn(tour, from, to) {
     }
     for (const g of m.games || []) if (g[from]) { g[to] = g[from]; delete g[from]; }
   }
-  if (tour.quali) { tour.quali.draw = tour.quali.draw.map(swap); if (tour.quali.free) tour.quali.free = swap(tour.quali.free); }
+  if (tour.quali) { tour.quali.draw = tour.quali.draw.map(swap); if (tour.quali.free) tour.quali.free = swap(tour.quali.free); if (tour.quali.groups) tour.quali.groups = tour.quali.groups.map(g => g.map(swap)); }
   if (tour.out) tour.out = tour.out.map(swap);
   if (tour.subs) tour.subs = Object.fromEntries(Object.entries(tour.subs).map(([k, v]) => [swap(k), swap(v)]));
   tour.champion = swap(tour.champion);
@@ -396,7 +404,7 @@ export async function editTournament(db, table, id, input) {
       const r = Toads.addPlayer(tour, add);
       if (r.error) return { reply: { status: 409, body: { error: r.error } } };
       item.players = [...names, add];
-      added = { name: add, extra: r.extra, bye: r.bye || null };
+      added = { name: add, extra: r.extra, bye: r.bye || null, ...(r.group ? { group: r.group } : {}) };
     }
     // Knockouts with round-1 byes: losers back into byes, then round 2 when the organiser says so
     if (b.backIn !== undefined) {
@@ -444,7 +452,7 @@ export async function restartTournament(db, table, id, input) {
     // Replacements play under their own names from the new draw
     const fresh = Toads.buildTour(drawOrder(item, tour).map(p => (tour.subs && tour.subs[p]) || p), tour.tables, Toads.fmtOf(tour.format), undefined, tour.quali ? tour.quali.per || 2 : 2, tour.quali && tour.quali.free ? Toads.holder(tour, tour.quali.free) : null,
       tour.format === "byes" ? tour.rounds[0].filter(m => m.bye).map(m => Toads.holder(tour, Toads.placeOf(m, m.a))) : null,
-      tour.quali && tour.quali.top || null, !!tour.gate);
+      tour.quali && (tour.quali.groups && tour.quali.all ? tour.n : tour.quali.top) || null, tour.quali && tour.quali.grp || null, !!tour.gate);
     if (tour.names) fresh.names = tour.names;
     if (tour.off) fresh.off = tour.off.filter(k => k < fresh.tables);
     Toads.settle(fresh); Toads.assignTables(fresh);

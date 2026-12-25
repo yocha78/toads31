@@ -331,7 +331,9 @@ function renderOnline(){
   const q=nameKey($("nameInput").value.trim()), shown=free.filter(p=>!q||nameKey(p.name).includes(q)).slice(0,12);
   $("regBox").hidden=false;
   // The A to Z picker: always there on a wide screen; on a phone it opens full screen from a button
-  const many=NET.players.length>0, pick=many&&(wide.matches||NET.pick);
+  // pick must be a real true/false: classList.toggle(name, undefined) flips the class on every render,
+  // which left the page locked (noscroll) after every other change on a phone
+  const many=NET.players.length>0, pick=!!(many&&(wide.matches||NET.pick));
   $("regPick").hidden=!pick;$("regPick").classList.toggle("fullsheet",pick&&!wide.matches);document.body.classList.toggle("noscroll",pick&&!wide.matches);
   $("regOpen").hidden=!many||wide.matches||!!q;
   $("regOpen").innerHTML=`<b>Choose from registered players</b><span>${NET.players.length} registered, ${S.players.length} in the list</span>`;
@@ -2310,6 +2312,8 @@ if(["game","win"].includes(S.stage)&&!G())S.stage="setup";
 if(S.stage==="order"&&!S.ord)S.stage=isTour()?"bracket":"setup";
 if(MENU_STAGES.includes(S.stage)&&(!NET.on||(S.stage==="stats"&&!S.statsId)))S.stage="setup";
 if(S.stage==="tours")loadTours();
+// The build number at the end of the version line, so anyone can tell which copy of the page they have
+{const b=document.querySelector('meta[name="toads-build"]');if(b&&b.content!=="dev")$("verLine").textContent+=` · build ${b.content.split("-")[0]}`}
 render();
 if(NET.on){
   loadDirectory();

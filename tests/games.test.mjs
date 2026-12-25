@@ -132,3 +132,23 @@ test("unknown game ids are 404", async () => {
   assert.equal((await call(h, "GET /games/{id}", undefined, { id: uuid() })).status, 404);
   assert.equal((await call(h, "GET /games/{id}", undefined, { id: "x" })).status, 404);
 });
+
+test("a tournament's stats: best points per toad and most 8s, from its saved games only", async () => {
+  const { saveGame } = await import("../backend/src/lib/games.mjs");
+  const db = fakeDb(), h = makeHandler(db, "T", PW), tour = { id: "ABC123", name: "Xmas cup" };
+  // Al: 4, 8, 8, 8, 3 = 31 from 2+4+4+4+2 = 16 toads; Bo scores 0
+  await saveGame(db, "T", { ...record(singleGame()), tournament: tour });
+  // Cy beats Di: 2, 8, 8, 8, 5 (Di scores 1 each time)
+  await saveGame(db, "T", { ...record(played(["Cy", "Di"], [2, 1, 8, 1, 8, 1, 8, 1, [5, 3]])), tournament: tour });
+  // A game outside the tournament doesn't count
+  await call(h, "POST /games", record(played(["Ed", "Al"], [4, 0, 8, 0, 8, 0, 8, 0, [3, 2]])));
+  const r = await call(h, "GET /tournaments/{id}/stats", undefined, { id: "ABC123" });
+  assert.equal(r.status, 200);
+  const st = r.body.stats;
+  assert.equal(st.games, 2);
+  assert.deepEqual(st.perToad.map(p => p.name), ["Al", "Cy", "Di", "Bo"]);
+  assert.equal(st.perToad[0].avg, Math.round(31 / 16 * 100) / 100);
+  assert.deepEqual(st.eights, [{ name: "Al", n: 3 }, { name: "Cy", n: 3 }]);
+  const none = await call(h, "GET /tournaments/{id}/stats", undefined, { id: "ZZZ999" });
+  assert.deepEqual(none.body.stats, { games: 0, perToad: [], eights: [] });
+});

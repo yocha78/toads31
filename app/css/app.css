@@ -4,6 +4,7 @@
   --brass:#b8862b; --brass-ink:#2a1d05; --line:#d5d9dc; --good:#2f7d4f; --bad:#b33a2e;
   --wood:#7a4a24; --wood-dark:#4a2c16; --scored:#5a3519; --leadtop:#a9afb4; --leadedge:#6f767b; --hole:#141617;
   --slate:#1f2a26; --chalk:#ecece4; --chalk-dim:rgba(236,236,228,.55); --chalk-yellow:#f2d36b; --chalk-red:#f08a7e;
+  --toad-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cmask id='m'%3E%3Crect width='16' height='14' fill='%23fff'/%3E%3Ccircle cx='4.5' cy='3.2' r='1.05'/%3E%3Ccircle cx='11.5' cy='3.2' r='1.05'/%3E%3C/mask%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='4.5' cy='3.5' r='2.6'/%3E%3Ccircle cx='11.5' cy='3.5' r='2.6'/%3E%3Cellipse cx='8' cy='9' rx='7' ry='4.6'/%3E%3C/g%3E%3C/svg%3E");
   --chalk-font:"Patrick Hand","Comic Sans MS",cursive; --chalk-display:"Cabin Sketch","Patrick Hand",cursive;
   --display:"Alfa Slab One",Georgia,serif; --body:"Atkinson Hyperlegible",system-ui,sans-serif;
 }
@@ -82,7 +83,8 @@ ul.players li:last-child{border-bottom:0}
 .sheet .row b{font-weight:700}
 .sheet .bust{color:var(--chalk-red);text-decoration:line-through}
 .sheet .on .n,.sheet .on.rem{color:var(--chalk-yellow)}
-.sheet .on.n{color:var(--chalk-yellow);text-decoration:underline wavy rgba(242,211,107,.7);text-underline-offset:4px}
+.sheet .on.n{color:var(--chalk-yellow)}
+.sheet .on.n::before,.sheet .mem .next::before,.tvp.up span::before{content:"";display:inline-block;width:.78em;height:.68em;margin-right:.3em;vertical-align:-.02em;background:currentColor;opacity:.7;-webkit-mask:var(--toad-mark) center/contain no-repeat;mask:var(--toad-mark) center/contain no-repeat}
 .sheet .on.rem{color:var(--chalk-yellow)}
 .sheet .avgc{border-top:2px solid rgba(236,236,228,.35);padding-block:6px;font-family:var(--chalk-display);font-weight:700;font-size:1.4rem;color:var(--chalk-yellow)}
 .tally{display:inline-flex;gap:5px;margin-left:5px;color:var(--chalk-yellow);font-family:var(--chalk-font);font-weight:400;letter-spacing:1px;text-decoration:none;white-space:nowrap}
@@ -152,6 +154,7 @@ ul.players li:last-child{border-bottom:0}
 .winrow{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0}
 .win .trophy{flex:none;display:block;width:44px}
 .win .trophy .toad{width:44px;height:38px;display:block}
+.win .trophy .crown{width:20px;height:12px;display:block;margin:0 auto 1px;fill:var(--brass);position:relative}
 .win h2{font-size:.85rem}
 .win .who{font-family:var(--display);font-size:2.2rem;margin:4px 0;overflow-wrap:anywhere}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -181,7 +184,7 @@ ul.players li:last-child{border-bottom:0}
 .win .cols-wrap{margin-top:4px}
 .stepper{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border-radius:12px;background:var(--bg)}
 .stepper > span,.stepper > label{min-width:0}
-#perRow,#freeRow{flex-direction:column;align-items:stretch;gap:8px}
+#perRow,#freeRow,#topRow{flex-direction:column;align-items:stretch;gap:8px}
 .step{display:flex;align-items:center;gap:6px;flex:none}
 .step button{width:44px;height:44px;padding:0;font-size:1.3rem;font-weight:700}
 .step output{font-family:var(--display);font-size:1.5rem;min-width:1.6em;text-align:center;font-variant-numeric:tabular-nums}
@@ -228,7 +231,7 @@ ul.players li:last-child{border-bottom:0}
 .tslots select{font:inherit;font-size:1rem;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 8px;min-width:0;width:100%}
 .swap{padding:10px 10px;font-size:.85rem}
 .sheet .mem{display:inline-block;width:100%;font-family:var(--chalk-font);font-weight:400;font-size:.85rem;color:var(--chalk-dim);text-decoration:none}
-.sheet .mem .next{color:var(--chalk-yellow);text-decoration:underline wavy rgba(242,211,107,.7);text-underline-offset:3px}
+.sheet .mem .next{color:var(--chalk-yellow)}
 .sheet .on.n .mem{text-decoration:none}
 .sheet .pstats{display:flex;flex-direction:column;gap:6px;padding-block:6px;border-top:2px solid rgba(236,236,228,.35)}
 .pst{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 6px;text-align:left}
@@ -355,7 +358,7 @@ a.btn:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 /* TV screen: a big chalkboard for the pub, all on one screen (fitTV shrinks a side whose text doesn't fit).
    Same look in light and dark. Sizes inside are in em so they shrink together. */
 body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
-.tv{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);gap:1.2vh;padding:1.6vh 1.6vw;font-size:clamp(13px,1.15vw,28px);font-family:var(--chalk-font);color:var(--chalk);overflow:hidden}
+.tv{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:1.2vh;padding:1.6vh 1.6vw;font-size:clamp(13px,1.15vw,28px);font-family:var(--chalk-font);color:var(--chalk);overflow:hidden}
 .tvhead{display:flex;align-items:baseline;gap:1.2em;min-width:0}
 .tvhead h1{font-family:var(--display);font-size:2em;color:var(--chalk);overflow-wrap:anywhere;min-width:0;line-height:1.1}
 .tvinfo{color:var(--chalk-dim);font-size:1.05em;flex:1}
@@ -378,7 +381,7 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .tvp span{overflow-wrap:anywhere;min-width:0}
 .tvp i{font-style:normal;color:var(--chalk-dim);font-size:.85em}
 .tvp b{font-family:var(--chalk-display);text-align:right}
-.tvp.up span{color:var(--chalk-yellow);text-decoration:underline wavy rgba(242,211,107,.7);text-underline-offset:3px}
+.tvp.up span{color:var(--chalk-yellow)}
 .tvp .ring{display:inline-block;min-width:1.5em;text-align:center;border:2px solid currentColor;border-radius:52% 48% 55% 45% / 50% 55% 45% 50%;transform:rotate(-6deg)}
 .tvst{color:var(--chalk-dim);font-size:.78em;display:flex;align-items:center;justify-content:space-between;gap:.6em}
 .tvcallbtn{display:inline-grid;place-items:center;font-size:.95em;padding:.2em .7em;min-height:0;line-height:1;background:var(--chalk-yellow);color:#1d2420;border-color:var(--chalk-yellow);font-weight:700;flex:none}
@@ -408,6 +411,14 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .tvboard .tvqnote{font-size:.8em;margin:.4em .3em 0}
 .tvboard .qtab td{padding:.1em .4em}
 .tvlater{margin:0 .3em;color:var(--chalk-dim)}
+/* Bottom banner: leaders so far (one line, shrunk by fitTV to fit) */
+.tvstats{display:flex;gap:2.5em;align-items:baseline;white-space:nowrap;overflow:hidden;border-top:2px solid rgba(236,236,228,.3);padding-top:.5vh;min-width:0}
+.tvstats>div{display:flex;align-items:baseline;gap:.8em;min-width:0}
+.tvstats h3{margin:0;font-size:1em;color:var(--chalk-yellow);font-weight:700}
+.tvstats ol{list-style:none;margin:0;padding:0;display:flex;gap:1.3em}
+.tvstats li i{font-style:normal;color:var(--chalk-dim);margin-right:.35em}
+.tvstats li b{color:var(--chalk-yellow)}
+.tvnone8{color:var(--chalk-dim)}
 .tvchamp{display:flex;align-items:center;justify-content:center;gap:.8em;padding:.2em}
 .tvchamp .toad{width:2.6em;height:2.2em}
 .tvchamp span{display:block;color:var(--chalk-dim)}
@@ -419,6 +430,7 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
   .tvgames,.tvboard{overflow:visible}
   .tvboard .bracket{grid-auto-columns:minmax(110px,1fr);overflow-x:auto}
   .qsplit{grid-template-columns:1fr}
+  .tvstats,.tvstats>div,.tvstats ol{white-space:normal;flex-wrap:wrap}
 }
 .menext .toad{width:18px;height:15px;fill:var(--brass);vertical-align:-2px}
 .qtab .wd{font-size:.75em;opacity:.7}
@@ -607,3 +619,80 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .bround.half2{border-left:2px dashed rgba(236,236,228,.3);padding-left:.8em}
 /* A place still being played for: who could take it */
 .bm .bp.may span{font-size:.8em;font-style:italic}
+/* Group stage: one small table per group */
+.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.gcard h4{display:flex;justify-content:space-between;gap:8px;margin:4px 6px;font-family:var(--chalk-display);color:var(--chalk);font-size:1rem}
+.gcard h4 span{color:var(--chalk-dim);font-family:inherit;font-weight:400;font-size:.85rem}
+.gcard .qtab{font-size:.95rem}
+.tvboard .ggrid{grid-template-columns:repeat(var(--gc,4),1fr);gap:.6em 1.2em}
+.tvboard .gcard h4{font-size:.9em;margin:.2em .3em}
+.tvboard .gcard h4 span{font-size:.8em}
+.tvboard .gcard .qtab{font-size:.8em}
+#grpSizeRow select,#grpPickRow select,#grpDealRow select,#grpTopRow select{flex:none;min-width:10.5em}
+/* Registered players: a button opens an A to Z list (full screen on a phone, inline on a desktop) */
+.regopen{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid var(--brass);background:var(--surface)}
+.regopen span{font-size:.88rem;color:var(--muted)}
+.regpick.fullsheet{position:fixed;inset:0;z-index:30;background:var(--surface);display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr);gap:10px 6px;padding:14px 10px max(12px,env(safe-area-inset-bottom)) 16px}
+body.noscroll{overflow:hidden}
+.regpick.fullsheet .reglist{grid-column:1;grid-row:3}
+.regpick.fullsheet .regaz{grid-column:2;grid-row:3}
+.regtop{display:flex;align-items:center;gap:8px;grid-column:1/-1}
+.regtop b{font-size:1.15rem}
+.regtop #regDone{margin-left:auto;padding:10px 18px}
+#regSearch{grid-column:1/-1;font:inherit;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-width:0}
+.reglist{overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px}
+.reggrp{display:flex;flex-direction:column;gap:6px}
+.reggrp h4{grid-column:1/-1;margin:6px 0 0;font-family:var(--display);font-weight:400;color:var(--brass);font-size:1.1rem;position:sticky;top:0;background:inherit}
+.regrow{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;min-height:48px;background:var(--surface)}
+.regrow span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.regrow i{font-style:normal;font-size:.85rem;color:var(--muted);flex:none}
+.regrow[aria-pressed="true"]{background:var(--brass);border-color:var(--brass);color:var(--brass-ink);font-weight:700}
+.regrow[aria-pressed="true"] i{color:var(--brass-ink)}
+.regrow[aria-pressed="true"] i::before{content:"\2713  "}
+.regaz{display:flex;flex-direction:column;justify-content:space-between;gap:0}
+.regaz button{border:0;background:transparent;padding:0 6px;font-size:.78rem;font-weight:700;color:var(--brass);line-height:1.5}
+.regaz button:disabled{color:var(--line);opacity:1}
+.regpick:not(.fullsheet) .regaz{flex-direction:row;gap:0}
+.regpick:not(.fullsheet) .regaz button{padding:3px 0;flex:1;min-width:0}
+/* Desktop and laptop: the setup spreads out into three columns (options, players, draw and start).
+   On a phone the column wrappers vanish (display:contents), so the phone layout is unchanged. */
+.setcol{display:contents}
+.pcount{display:none}
+@media (min-width:1000px){
+  .wrap:has(> #setup:not([hidden])){max-width:1320px;padding-inline:32px;padding-top:28px}
+  #setup{display:grid;grid-template-columns:minmax(330px,380px) minmax(0,1fr) minmax(320px,380px);gap:0;padding:0;overflow:visible}
+  #setup .setcol{display:flex;flex-direction:column;gap:12px;padding:22px;min-width:0}
+  #setup .setplayers{border-inline:1px solid var(--line)}
+  #setup .setgo{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}
+  .pcount{display:inline;color:var(--ink);letter-spacing:0}
+  /* players in two columns, so a 30-player pub night fits on one screen */
+  #playerList{display:block;columns:2 200px;column-gap:18px}
+  #playerList li{break-inside:avoid}
+  #playerList li,#playerList li:last-child{border-bottom:1px solid var(--line);padding-block:2px}
+  #playerList .x{padding-block:6px}
+  #playerList .x{opacity:.3;transition:opacity .12s}
+  #playerList li:hover .x,#playerList .x:focus-visible{opacity:1}
+  #playerList li:hover{background:var(--bg);border-radius:8px}
+  #setup .drawprev{background:var(--bg)}
+  #setup .drawprev ol{columns:1;padding-left:30px}
+  #setup .drawprev li{padding:2px 0;border-bottom:1px dashed var(--line)}
+  #setup #drawPrevBody{max-height:calc(100vh - 340px);overflow:auto}
+  #setup #startBtn{order:-1}
+  #setup .codebox{margin-top:auto}
+  /* the A to Z picker sits in the players column: letter rows, three names across */
+  #setup .regbox{background:var(--bg);border-radius:12px;padding:12px}
+  .regpick{display:flex;flex-direction:column;gap:8px}
+  .regpick #regDone{display:none}
+  .regpick .reglist{max-height:400px;overflow:auto;padding-right:4px}
+  /* one line per letter, names side by side: 64 players fit in a few lines */
+  .regpick .reglist{gap:4px}
+  .reggrp{flex-direction:row;flex-wrap:wrap;align-items:center;gap:5px;padding:4px 0;border-bottom:1px dashed var(--line)}
+  .reggrp h4{position:static;margin:0;width:26px;text-align:center}
+  .regrow{padding:5px 11px;min-height:0;border-radius:8px}
+  .regrow i{display:none}
+  .regrow[aria-pressed="true"] span::before{content:"\2713  "}
+  .regaz{flex-wrap:wrap}
+  #setup #liveCreate{display:flex;flex-direction:column;gap:12px}
+  /* this whole panel is wide, so the tabs needn't stretch so far */
+  #setup .seg.tabs button{padding:12px}
+}

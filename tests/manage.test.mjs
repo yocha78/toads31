@@ -231,6 +231,19 @@ test("qualifying: how many go through is chosen at the start, checked, listed an
     assert.equal(v.quali.K, 4); assert.equal(v.rounds[0].length, 2);
     assert.equal((await call(h, "POST /tournaments/{id}/restart", { id: t.id, token: org, body: {} })).status, 200);
   }
+  // 8 players: qualifying only when asked for, everyone through (top: 8) or the top 4, and kept by a restart
+  const eight = ten.slice(0, 8);
+  assert.equal((await create(h, { players: eight, top: 16 })).status, 400);
+  const e = (await create(h, { players: eight, format: "all", top: 8 })).body.tournament;
+  const f = (await create(h, { players: eight, top: 4 })).body.tournament;
+  const g = (await create(h, { players: eight, format: "all" })).body.tournament;
+  for (const _ of [0, 1]) {
+    const [ve, vf, vg] = [await tourOf(e.id), await tourOf(f.id), await tourOf(g.id)];
+    assert.equal(ve.format, "all"); assert.equal(ve.quali.K, 8);
+    assert.equal(vf.format, "quali"); assert.equal(vf.quali.K, 4);
+    assert.equal(vg.format, "knockout");
+    for (const x of [e, f]) assert.equal((await call(h, "POST /tournaments/{id}/restart", { id: x.id, token: org, body: {} })).status, 200);
+  }
 });
 
 test("byes: the organiser puts a round-1 loser into a bye, then carries on to round 2", async () => {
@@ -437,4 +450,27 @@ test("someone knocked out who came back as a replacement under another name can 
   assert.equal((await edit({ fixName: { from: "Ed", to: "eddie" } })).status, 200, "Ed is out, so he can share the name");
   v = await tour();
   assert.deepEqual(T.lineup(v).filter(x => x.name === "Eddie").map(x => x.label).sort(), ["Eddie", "Eddie (Al replacement)"]);
+});
+
+test("groups: options sent at the start are checked, listed and kept by a restart", async () => {
+  const { h } = setup(), org = await orgToken(h);
+  const players = Array.from({ length: 43 }, (_, i) => `P${i + 1}`);
+  assert.equal((await create(h, { players: players.slice(0, 5), format: "groups" })).status, 400, "too few for groups");
+  assert.equal((await create(h, { players, format: "groups", grp: { size: 9 } })).status, 400);
+  assert.equal((await create(h, { players, format: "groups", top: 44 })).status, 400);
+  const t = (await create(h, { players, tables: 6, format: "groups", top: 16, grp: { size: 4, pick: "pos", one: true } })).body.tournament;
+  const tourOf = async () => (await call(h, "GET /tournaments/{id}", { id: t.id })).body.tournament.tour;
+  let v = await tourOf();
+  assert.equal(v.format, "groups"); assert.equal(v.quali.groups.length, 11); assert.equal(v.quali.top, 16);
+  assert.equal(v.quali.matches.filter(m => m.table != null).length, 6);
+  const row = (await call(h, "GET /tournaments", { token: org, query: { all: "1" } })).body.tournaments[0];
+  assert.equal(row.top, 16); assert.equal(row.grp.size, 4);
+  assert.equal((await call(h, "POST /tournaments/{id}/restart", { id: t.id, token: org, body: {} })).status, 200);
+  v = await tourOf();
+  assert.equal(v.quali.groups.length, 11); assert.equal(v.quali.top, 16); assert.equal(v.quali.grp.one, true);
+  // everyone through is kept too
+  const all = (await create(h, { players: players.slice(0, 12), format: "groups", top: 12, grp: { size: 3 } })).body.tournament;
+  assert.equal((await call(h, "POST /tournaments/{id}/restart", { id: all.id, token: org, body: {} })).status, 200);
+  const va = (await call(h, "GET /tournaments/{id}", { id: all.id })).body.tournament.tour;
+  assert.ok(va.quali.all); assert.equal(va.quali.groups.length, 4);
 });

@@ -150,12 +150,15 @@ const qualiTop=n=>Toads.topsOf(n).includes(S.qualiTop)?S.qualiTop:Toads.topsOf(n
 const topArg=n=>{const f=fmtNow(n);if(f==="groups")return grpTop(n);return f==="all"?(powQ(n)?n:null):f==="quali"&&qualiTop(n)!==knockSize(n)?qualiTop(n):null};
 // The organiser approves each round before it starts (on unless they turned it off)
 const gateOn=()=>S.gate!==false;
+// Options of a setup dropdown: rebuilt only when they change, and never while it is in use.
+// Rebuilding a focused dropdown on every change froze finger scrolling on iPhones.
+function setOpts(id,html){const el=$(id);if(el.dataset.opts===html||document.activeElement===el)return;el.innerHTML=html;el.dataset.opts=html}
 function renderTop(on){
   $("topRow").hidden=!on;if(!on)return;
   const n=S.players.length, top=qualiTop(n);
   const all=fmtNow(n)==="all", b=Toads.bracketSize(n)-n;
-  $("topSel").innerHTML=`<option value="all"${all?" selected":""}>All ${n} (${!b?"qualifying sets the seeding":b===1?"the top one gets a bye":`top ${b} get a bye`})</option>`
-    +Toads.topsOf(n).map(k=>`<option value="${k}"${!all&&k===top?" selected":""}>Top ${k} of ${n}${k===2?" (straight to the final)":""}</option>`).join("");
+  setOpts("topSel",`<option value="all"${all?" selected":""}>All ${n} (${!b?"qualifying sets the seeding":b===1?"the top one gets a bye":`top ${b} get a bye`})</option>`
+    +Toads.topsOf(n).map(k=>`<option value="${k}"${!all&&k===top?" selected":""}>Top ${k} of ${n}${k===2?" (straight to the final)":""}</option>`).join(""));
 }
 // Groups: the organiser's picks (S.grp), checked against the number of players
 const grpArg=n=>fmtNow(n)==="groups"?Toads.groupOpts(n,S.grp):null;
@@ -182,11 +185,11 @@ function renderGroups(on){
   for(const id of ["grpSizeRow","grpPickRow","grpTopRow","grpDealRow","grpOneRow","grpHint"])$(id).hidden=!on;
   if(!on)return;
   const n=S.players.length, o=Toads.groupOpts(n,S.grp), T=grpTop(n), K=Toads.bracketSize(T);
-  $("grpSize").innerHTML=Toads.groupSizes(n).map(s=>{const g=Toads.splitGroups(S.players,s,o.block), big=g.filter(x=>x.length===s).length;
-    return `<option value="${s}"${s===o.size?" selected":""}>${s} (${g.length} groups)</option>`}).join("");
+  setOpts("grpSize",Toads.groupSizes(n).map(s=>{const g=Toads.splitGroups(S.players,s,o.block), big=g.filter(x=>x.length===s).length;
+    return `<option value="${s}"${s===o.size?" selected":""}>${s} (${g.length} groups)</option>`}).join(""));
   $("grpPick").value=o.pick;
-  $("grpTop").innerHTML=grpTops(n).map(k=>{const b=Toads.bracketSize(k)-k, lab=k===n?`All ${n}`:`${k}`;
-    return `<option value="${k}"${k===T?" selected":""}>${lab}${b?` (${b} byes)`:""}</option>`}).join("");
+  setOpts("grpTop",grpTops(n).map(k=>{const b=Toads.bracketSize(k)-k, lab=k===n?`All ${n}`:`${k}`;
+    return `<option value="${k}"${k===T?" selected":""}>${lab}${b?` (${b} byes)`:""}</option>`}).join(""));
   $("grpDeal").value=o.block?"block":"deal";
   $("grpOne").checked=o.one;
   const tables=Math.max(1,Math.min(S.tables,Math.floor(n/2))), gm=grpMatches(n), total=gm+T-1;
@@ -196,12 +199,12 @@ const perTable=(total,tables)=>{const x=total/tables;return Number.isInteger(x)?
 function renderPer(on){
   $("perRow").hidden=!on;if(!on)return;
   const n=S.players.length, per=qualiPer(n), tables=Math.max(1,Math.min(S.tables,Math.floor(n/2)));
-  $("perSel").innerHTML=Toads.qualiPers(n).map(m=>`<option value="${m}"${m===per?" selected":""}>${m} (${perTable(tourMatches(n,m).total,tables)} per table)</option>`).join("");
+  setOpts("perSel",Toads.qualiPers(n).map(m=>`<option value="${m}"${m===per?" selected":""}>${m} (${perTable(tourMatches(n,m).total,tables)} per table)</option>`).join(""));
   const c=tourMatches(n,per);
   $("perHint").textContent=`${c.quali} qualifying matches, ${c.total} in all with the knockout, on ${tables} table${tables===1?"":"s"}.`+(n%2?" 3 or 5 need an even number of players.":"");
   // One match each with an odd number: the organiser picks who goes straight through
   const f=freeP(n);$("freeRow").hidden=!f;
-  if(f)$("freeSel").innerHTML=S.players.map(p=>`<option${p===f?" selected":""}>${esc(p)}</option>`).join("");
+  if(f)setOpts("freeSel",S.players.map(p=>`<option${p===f?" selected":""}>${esc(p)}</option>`).join(""));
 }
 // Random byes: who gets them, drawn at random once so the preview shows the draw that will be used.
 // The organiser can then tap names in the preview to take a bye away or give one, so the list can be short
@@ -1991,6 +1994,8 @@ $("fmtQuali").addEventListener("click",()=>{if(powQ(S.players.length))S.qualiPow
 $("fmtByes").addEventListener("click",()=>{if(powQ(S.players.length)){S.qualiPow=false;if(S.tourFormat==="groups")S.tourFormat=S.qualiAll?"all":"quali"}else S.tourFormat="byes";save();render()});
 $("fmtGroups").addEventListener("click",()=>{S.tourFormat="groups";save();render()});
 const setGrp=(k,v)=>{S.grp={...Toads.groupOpts(S.players.length,S.grp),[k]:v};save();render()};
+// On a touch screen a dropdown lets go of focus once picked, before the setup redraws (iPhone scrolling)
+$("setup").addEventListener("change",e=>{if(e.target.tagName==="SELECT"&&matchMedia("(pointer:coarse)").matches)e.target.blur()},true);
 $("grpSize").addEventListener("change",()=>{S.grpTop=null;setGrp("size",+$("grpSize").value)});
 $("grpPick").addEventListener("change",()=>setGrp("pick",$("grpPick").value));
 $("grpTop").addEventListener("change",()=>{S.grpTop=+$("grpTop").value;save();render()});

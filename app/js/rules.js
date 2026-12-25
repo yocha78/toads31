@@ -172,6 +172,10 @@ const byeCount=q=>q.K-goThrough(q);
             spread across the groups; true: in blocks down the list (first 4 are group A…)
      pick   "pos" (default): group places first: every group winner, then the best second places, and so on;
             "best": the best records overall, whatever the group
+     fixed  true (default, group places only): the knockout places are fixed at the start, e.g. 1st Group A v 2nd
+            Group B, so everyone sees their path (q.fix); where only some of a place go through (the best 5 seconds)
+            those places are "best 2nd #1"… and decided by results. false: places by results (best winner = seed 1).
+            Tournaments started before this option have no q.fix and keep places by results.
      one    true (default): each group plays all its matches at one table, groups taking turns when there are more
             groups than tables; false: a group's matches go to any free table
    Records from groups of different sizes are compared by share of matches won, then games won − lost per match,
@@ -180,7 +184,7 @@ const groupSizes=n=>[3,4,5,6,7,8].filter(s=>{const G=Math.ceil(n/s);return G>=2&
 const groupCount=(n,s)=>Math.ceil(n/s);
 function groupOpts(n,o){
   o=o||{};const sizes=groupSizes(n);
-  return {size:sizes.includes(o.size)?o.size:sizes.includes(4)?4:sizes[0],pick:o.pick==="best"?"best":"pos",one:o.one!==false,block:!!o.block};
+  return {size:sizes.includes(o.size)?o.size:sizes.includes(4)?4:sizes[0],pick:o.pick==="best"?"best":"pos",one:o.one!==false,block:!!o.block,fixed:o.fixed!==false};
 }
 // How many can go through: 2 to the players (all of them); the default is the largest 2/4/8… up to two a group
 const groupTopDefault=(n,s)=>Math.min(knockSize(Math.min(n-1,2*groupCount(n,s))),knockSize(n));
@@ -212,12 +216,32 @@ function buildGroups(names,tables,top,grp){
   for(let r=0;r<Math.max(...per.map(x=>x.length));r++)per.forEach((rs,g)=>(rs[r]||[]).forEach(([a,b])=>matches.push({...mk(a,b),games:[],grp:g})));
   const q={matches,K,draw:names.slice(),groups,grp:o};
   if(all)q.all=true;else q.top=T;
+  if(o.fixed&&o.pick==="pos")q.fix=fixedPlaces(groups.map(g=>g.length),T,K);
   const rounds=[koFirst(K,T)];
   while(rounds[rounds.length-1].length>1)rounds.push(Array.from({length:rounds[rounds.length-1].length/2},()=>mk(null,null)));
   const tour={v:2,n,tables:Math.max(1,Math.min(tables,Math.floor(n/2))),rounds,champion:null,quali:q,format:"groups"};
   if(K>T&&rounds.length>1)tour.hold=true;
   return tour;
 }
+// Fixed knockout places: [[high, low|null]] per round-1 match, each a source: {g, p} = place p of group g, or
+// {p, k} = the k-th best of place p across the groups (when only some of that place go through).
+// Seeds go place by place (all winners, then seconds…); each place after the first is rotated a group along, so
+// winner A meets a second from another group, and any pair from one group is swapped apart.
+function fixedPlaces(sizes,T,K){
+  const G=sizes.length, src=[];
+  for(let p=1;src.length<T;p++){
+    const gs=sizes.map((n,g)=>n>=p?g:-1).filter(g=>g>=0), need=T-src.length;
+    if(gs.length<=need){const r=(p-1)%gs.length;src.push(...gs.slice(r).concat(gs.slice(0,r)).map(g=>({g,p})))}
+    else for(let k=1;k<=need;k++)src.push({p,k});
+  }
+  const seeds=seedOrder(K), at=s=>src[s-1]||null;
+  const pairs=Array.from({length:K/2},(_,j)=>[at(seeds[2*j]),at(seeds[2*j+1])]);
+  apart(pairs,pairs.map((_,j)=>seeds[2*j+1]),x=>x.g!=null?x.g:`best${x.p}.${x.k}`);
+  return pairs;
+}
+// A fixed place in words: "1st Group A", "best 2nd #3"
+const ordinal=n=>n===1?"1st":n===2?"2nd":n===3?"3rd":`${n}th`;
+const placeName=x=>x?x.g!=null?`${ordinal(x.p)} Group ${groupLetter(x.g)}`:`best ${ordinal(x.p)} #${x.k}`:null;
 // The group a place is in (index), or -1
 const groupOf=(q,p)=>q&&q.groups?q.groups.findIndex(g=>g.includes(p)):-1;
 // Each group's table, best first: [{g, name:"Group A", rows:[standings rows]}]
@@ -282,8 +306,10 @@ function settle(tour){
     const ord=done?st.map(r=>r.place):[];
     if(done&&q.free)ord.splice(byeCount(q),0,q.free);
     const at=s=>ord[s-1]||null;
-    const pairs=R[0].map((m,j)=>[at(seeds[2*j]),m.bye||m.lucky?null:at(seeds[2*j+1])]);
-    if(done&&q.groups)apart(pairs,R[0].map((_,j)=>seeds[2*j+1]),p=>groupOf(q,p));
+    // Fixed places: each comes from its group place; only "best 2nd #k" places can move to keep group-mates apart
+    const byFix=done&&q.fix?fixedWho(st,q.fix):null;
+    const pairs=R[0].map((m,j)=>byFix?[byFix[j][0],m.bye||m.lucky?null:byFix[j][1]]:[at(seeds[2*j]),m.bye||m.lucky?null:at(seeds[2*j+1])]);
+    if(done&&q.groups)apart(pairs,R[0].map((_,j)=>seeds[2*j+1]),p=>groupOf(q,p),q.fix?j=>q.fix[j][1]&&q.fix[j][1].k!=null:null);
     R[0].forEach((m,j)=>{seat(tour,m,pairs[j][0],m.bye?null:m.lucky||pairs[j][1]);if(m.bye)m.winner=m.a});
   }
   walkovers(tour,R[0]);
@@ -299,14 +325,20 @@ function settle(tour){
 }
 // Round 1 after groups: where both players of a pair come from the same group, swap the lower seed with the
 // lower seed of the nearest pair (by seed) where that splits both. pairs [[high, low|null]], low = their seeds.
-function apart(pairs,low,gOf){
-  const same=j=>pairs[j][1]&&gOf(pairs[j][0])===gOf(pairs[j][1]);
+// move(j): may pair j's lower seed be moved (all of them unless given)
+function apart(pairs,low,gOf,move){
+  const same=j=>pairs[j][1]&&gOf(pairs[j][0])===gOf(pairs[j][1]), can=j=>!move||move(j);
   for(let j=0;j<pairs.length;j++){
-    if(!same(j))continue;
-    const ks=pairs.map((_,k)=>k).filter(k=>k!==j&&pairs[k][1]).sort((x,y)=>Math.abs(low[x]-low[j])-Math.abs(low[y]-low[j])||low[x]-low[y]);
+    if(!same(j)||!can(j))continue;
+    const ks=pairs.map((_,k)=>k).filter(k=>k!==j&&pairs[k][1]&&can(k)).sort((x,y)=>Math.abs(low[x]-low[j])-Math.abs(low[y]-low[j])||low[x]-low[y]);
     const k=ks.find(k=>gOf(pairs[k][1])!==gOf(pairs[j][0])&&gOf(pairs[j][1])!==gOf(pairs[k][0]));
     if(k!=null)[pairs[j][1],pairs[k][1]]=[pairs[k][1],pairs[j][1]];
   }
+}
+// The places (draw names) the fixed sources stand for, from the final standings
+function fixedWho(st,fix){
+  const one=x=>{if(!x)return null;const r=x.g!=null?st.find(r=>r.grp===x.g&&r.pos===x.p):st.filter(r=>r.pos===x.p)[x.k-1];return r?r.place:null};
+  return fix.map(([a,b])=>[one(a),one(b)]);
 }
 // Put the players now holding places pa and pb (draw names) on match m, unless it has started
 const started=m=>!!(m.game||(m.winner&&!m.wo&&!m.bye));
@@ -469,6 +501,7 @@ function grow(tour,name,res){
     while(rounds[rounds.length-1].length>1)rounds.push(Array.from({length:rounds[rounds.length-1].length/2},()=>mk(null,null)));
     tour.rounds=rounds;
   }
+  if(q.fix)q.fix=fixedPlaces(q.groups.map(g=>g.length),goThrough(q),q.K);
   settle(tour);assignTables(tour);
   return res;
 }
@@ -706,6 +739,6 @@ function gameRecord(g,info){
 }
 
 const Toads={TARGET,TO_WIN,toWin,defaultToWin,matchToWin,freshFirst,decider,coinsFor,keypad,finishChoices,newG,throwOrder,matchG,throwerOf,playTurn,undoTurn,sideStats,playerStats,
-  mk,knockSize,bracketSize,topsOf,fmtOf,groupSizes,groupCount,groupOpts,groupTopDefault,groupLetter,splitGroups,groupTables,groupOf,freeOf,held,waitRound,setGate,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,playOrder,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
+  mk,knockSize,bracketSize,topsOf,fmtOf,groupSizes,groupCount,groupOpts,groupTopDefault,groupLetter,splitGroups,groupTables,groupOf,fixedPlaces,placeName,freeOf,held,waitRound,setGate,backCandidates,backIn,backOut,carryOn,goThrough,byeCount,seedOrder,qualiPers,buildTour,standings,qualiDone,settle,withdraw,replace,addPlayer,outPlayers,activeNames,canRename,lineup,everyone,placeOf,holder,label,setResult,allMatches,playOrder,ready,assignTables,roundName,tableOn,tableName,pubTable,gameNo,recordGameWin,undoGameWin,matchOf,applyOp,gameRecord};
 if(typeof module!=="undefined"&&module.exports)module.exports=Toads;else root.Toads=Toads;
 })(this);

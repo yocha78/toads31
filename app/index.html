@@ -78,6 +78,8 @@
 
   <!-- SETUP -->
   <section id="setup" class="panel">
+    <!-- On a phone these three groups are one column; on a wide screen they sit side by side -->
+    <div class="setcol setopts">
     <div class="seg seg2 tabs" role="group" aria-label="Game type">
       <button type="button" id="modePractice" aria-pressed="true">Practice</button>
       <button type="button" id="modeTour" aria-pressed="false">Tournament</button>
@@ -94,7 +96,32 @@
     <div class="seg seg2" id="formatRow" role="group" aria-label="Tournament format" hidden>
       <button type="button" id="fmtQuali" aria-pressed="true">Qualifying round</button>
       <button type="button" id="fmtByes" aria-pressed="false">Random byes</button>
+      <button type="button" id="fmtGroups" aria-pressed="false" hidden>Groups</button>
     </div>
+    <div class="stepper" id="grpSizeRow" hidden>
+      <label for="grpSize"><b>Players in each group</b> <span class="hint">(all play all)</span></label>
+      <select id="grpSize"></select>
+    </div>
+    <div class="stepper" id="grpPickRow" hidden>
+      <label for="grpPick"><b>Who goes through</b></label>
+      <select id="grpPick">
+        <option value="pos">Group places first</option>
+        <option value="best">Best records overall</option>
+      </select>
+    </div>
+    <div class="stepper" id="grpTopRow" hidden>
+      <label for="grpTop"><b>Go through to the knockout</b> </label>
+      <select id="grpTop"></select>
+    </div>
+    <div class="stepper" id="grpDealRow" hidden>
+      <label for="grpDeal"><b>Groups from the list</b> <span class="hint">(from the list order)</span></label>
+      <select id="grpDeal">
+        <option value="deal">Dealt out</option>
+        <option value="block">In blocks</option>
+      </select>
+    </div>
+    <label class="check" id="grpOneRow" hidden><input type="checkbox" id="grpOne"> Each group plays at one table (groups take turns when there are more groups than tables)</label>
+    <p class="hint" id="grpHint" hidden></p>
     <div class="stepper" id="topRow" hidden>
       <label for="topSel"><b>Go through to the knockout</b> <span class="hint">(the best in qualifying, or everyone)</span></label>
       <select id="topSel"></select>
@@ -116,6 +143,7 @@
         <button type="button" id="tablesPlus" aria-label="More tables">+</button>
       </div>
     </div>
+    <label class="check" id="gateRow" hidden><input type="checkbox" id="gateOn"> Wait for me to start each round</label>
     <div class="venuebox" id="venueBox" hidden>
       <h2><label for="venueSelect">Venue</label></h2>
       <select id="venueSelect"></select>
@@ -135,7 +163,9 @@
       <p class="msg" id="liveMsg" aria-live="polite"></p>
       <div class="livenow" id="vtPickBox" hidden><ul id="vtPick"></ul></div>
     </div>
-    <h2>Players</h2>
+    </div>
+    <div class="setcol setplayers">
+    <h2>Players <span class="pcount" id="playerCount"></span></h2>
     <form id="addForm" class="row">
       <input type="text" id="nameInput" placeholder="Player name" maxlength="24" autocomplete="off" aria-label="Player name">
       <button class="primary" type="submit">Add</button>
@@ -144,6 +174,14 @@
     <div class="regbox" id="regBox" hidden>
       <p class="hint" id="regHint"></p>
       <div class="chips" id="regChips"></div>
+      <button type="button" class="regopen" id="regOpen" hidden></button>
+      <!-- Every registered player, A to Z: inline on a wide screen, a full-screen list on a phone -->
+      <div class="regpick" id="regPick" role="dialog" aria-label="Registered players" hidden>
+        <div class="regtop"><b>Registered players</b> <span class="hint" id="regCount"></span><button type="button" class="primary" id="regDone">Done</button></div>
+        <input type="search" id="regSearch" placeholder="Search registered players" autocomplete="off" aria-label="Search registered players">
+        <nav class="regaz" id="regAZ" aria-label="Jump to a letter"></nav>
+        <div class="reglist" id="regList"></div>
+      </div>
     </div>
     <ul class="players" id="playerList"></ul>
     <p class="empty" id="noPlayers">Add one or more players.</p>
@@ -153,6 +191,8 @@
       <button class="ghost" id="addTeamBtn">Add a team</button>
       <p class="hint" id="teamHint"></p>
     </div>
+    </div>
+    <div class="setcol setgo">
     <details class="drawprev" id="drawPrev" hidden>
       <summary><b>Preview the draw</b> <span class="hint" id="drawPrevSum"></span></summary>
       <div id="drawPrevBody"></div>
@@ -169,6 +209,7 @@
       </div>
       <p class="msg" id="codeMsg" aria-live="polite"></p>
     </form>
+    </div>
   </section>
 
   <!-- MENU (online only) -->
@@ -426,7 +467,7 @@
     <button class="ghost" id="undoWinBtn">Undo winning throw</button>
   </section>
   <p class="hint" id="syncNote" style="text-align:center" aria-live="polite" hidden></p>
-  <p class="hint" id="verLine" style="text-align:center">Version 21 Dec 2026 · Small toad marks who is throwing; the winner gets a crown</p>
+  <p class="hint" id="verLine" style="text-align:center">Version 25 Dec 2026 · Groups: small groups play all against all, then a knockout · Organiser starts each round</p>
 </div>
 
 <!-- TV SCREEN (#tv-<code>): one tournament for a big screen in the pub -->

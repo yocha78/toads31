@@ -62,7 +62,7 @@ export async function createTournament(db, table, input, now = new Date()) {
     return { status: "invalid", error: "top must be 2 to the number of players" };
   if (!groups && b.top != null && !Toads.topsOf(players.length).concat(players.length & (players.length - 1) ? [] : [players.length]).includes(b.top))
     return { status: "invalid", error: "top must be 2, 4, 8… and fewer than the players" };
-  const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per, free, lucky, b.top == null ? null : b.top, groups ? b.grp || null : null);
+  const tour = Toads.buildTour(players, b.tables, Toads.fmtOf(b.format), undefined, per, free, lucky, b.top == null ? null : b.top, groups ? b.grp || null : null, b.gate === true);
   if (b.first > 1) tour.first = b.first;
   Toads.settle(tour); Toads.assignTables(tour);
   const created = now.toISOString();
@@ -296,7 +296,7 @@ const putList = (db, table, item) =>
 // or take one table out (only while no game has started on its match) and put it back.
 // input {name?, venue?, tables?, first? (pub number of its first table), rename?: {from, to} (to replaces from for the matches to come), fixName?: {from, to} (spelling, everywhere), tableNames?: {n: name}, removeTable?: n, restoreTable?: n,
 //        withdraw?: name (a player leaves), addPlayer?: name (a late player joins), linkPlayer?: name (just registered: link their games), setResult?: {ri, mi, winner, wa, wb},
-//        backIn?: {name, mi} (a round-1 loser takes the bye in round-1 match mi), backOut?: mi (undo that), carryOn?: true (round 2 can start)}
+//        backIn?: {name, mi} (a round-1 loser takes the bye in round-1 match mi), backOut?: mi (undo that), carryOn?: true (the round waiting for the organiser can start), gate?: bool (each round waits for carryOn)}
 export async function editTournament(db, table, id, input) {
   const b = input || {};
   // A player of this tournament has just been registered (POST /players): their games so far join their stats
@@ -415,6 +415,11 @@ export async function editTournament(db, table, id, input) {
       const r = Toads.backOut(tour, Number(b.backOut));
       if (r.error) return { reply: { status: 409, body: { error: r.error } } };
     }
+    // Organiser: approve each round before it starts, or not
+    if (b.gate !== undefined) {
+      if (typeof b.gate !== "boolean") return { reply: { status: 400, body: { error: "gate must be true or false" } } };
+      Toads.setGate(tour, b.gate);
+    }
     if (b.carryOn) {
       const r = Toads.carryOn(tour);
       if (r.error) return { reply: { status: 409, body: { error: r.error } } };
@@ -447,7 +452,7 @@ export async function restartTournament(db, table, id, input) {
     // Replacements play under their own names from the new draw
     const fresh = Toads.buildTour(drawOrder(item, tour).map(p => (tour.subs && tour.subs[p]) || p), tour.tables, Toads.fmtOf(tour.format), undefined, tour.quali ? tour.quali.per || 2 : 2, tour.quali && tour.quali.free ? Toads.holder(tour, tour.quali.free) : null,
       tour.format === "byes" ? tour.rounds[0].filter(m => m.bye).map(m => Toads.holder(tour, Toads.placeOf(m, m.a))) : null,
-      tour.quali && (tour.quali.groups && tour.quali.all ? tour.n : tour.quali.top) || null, tour.quali && tour.quali.grp || null);
+      tour.quali && (tour.quali.groups && tour.quali.all ? tour.n : tour.quali.top) || null, tour.quali && tour.quali.grp || null, !!tour.gate);
     if (tour.names) fresh.names = tour.names;
     if (tour.off) fresh.off = tour.off.filter(k => k < fresh.tables);
     Toads.settle(fresh); Toads.assignTables(fresh);

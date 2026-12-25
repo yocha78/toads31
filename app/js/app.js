@@ -91,6 +91,7 @@ function renderSetup(){
   $("teamsBox").hidden=!D;
   if(D)renderTeams();
   $("tablesRow").hidden=!T;
+  $("gateRow").hidden=!T||n<3;$("gateOn").checked=gateOn();
   // Formats: Qualifying round and Random byes; with 4, 8, 16… players, Straight knockout instead of Random byes
   const odd=T&&n>=3&&knockSize(n)!==n, pow=T&&powQ(n), fq=T&&(odd||pow)&&["quali","all"].includes(fmtNow(n));
   const gOK=T&&Toads.groupSizes(n).length>0, fg=gOK&&fmtNow(n)==="groups";
@@ -147,6 +148,8 @@ function tourMatches(n,per){const f=fmtNow(n), q=["quali","all"].includes(f)&&n>
 // One dropdown for both qualifying formats: "All n" is format "all" (byes for the top seeds), "Top K" is format "quali".
 const qualiTop=n=>Toads.topsOf(n).includes(S.qualiTop)?S.qualiTop:Toads.topsOf(n)[0]||knockSize(n);
 const topArg=n=>{const f=fmtNow(n);if(f==="groups")return grpTop(n);return f==="all"?(powQ(n)?n:null):f==="quali"&&qualiTop(n)!==knockSize(n)?qualiTop(n):null};
+// The organiser approves each round before it starts (on unless they turned it off)
+const gateOn=()=>S.gate!==false;
 function renderTop(on){
   $("topRow").hidden=!on;if(!on)return;
   const n=S.players.length, top=qualiTop(n);
@@ -1077,7 +1080,7 @@ async function createLive(){
   const name=$("liveName").value.replace(/\s+/g," ").trim();
   if(!name){NET.liveMsg="Give the tournament a name.";render();return}
   NET.liveMsg="Creating the tournament…";render();
-  const r=await ToadsApi.tour("POST","",{name,venue:S.venue||null,players:S.players.slice(),tables:S.tables,first:S.liveFirst||1,format:fmtNow(S.players.length),per:qualiPer(S.players.length),free:freeP(S.players.length),lucky:luckyP(S.players.length),top:topArg(S.players.length),grp:grpArg(S.players.length)},"required");
+  const r=await ToadsApi.tour("POST","",{name,venue:S.venue||null,players:S.players.slice(),tables:S.tables,first:S.liveFirst||1,format:fmtNow(S.players.length),per:qualiPer(S.players.length),free:freeP(S.players.length),lucky:luckyP(S.players.length),top:topArg(S.players.length),grp:grpArg(S.players.length),gate:gateOn()},"required");
   if(r.status===201&&r.data){
     S.live={id:r.data.tournament.id,mine:{},queue:[]};liveTake(r.data.tournament);
     NET.liveMsg="";NET.liveNote="Share the link or QR code so others can follow. Tap a table to score it.";NET.shareOpen=true;
@@ -1264,6 +1267,8 @@ function myNext(t,me){
   const nextUp=mine.find(({m})=>m.a&&m.b);
   if(nextUp){
     const queue=list.filter(({m})=>ready(m)&&m.table==null), ahead=queue.findIndex(x=>x.m===nextUp.m);
+    const w=Toads.waitRound(t);
+    if(w!=null&&nextUp.ri>=w)return {html:`Next: v ${vs(nextUp.m)} (${roundName(nextUp.ri,nextUp.m)}). It starts when the organiser starts ${theRound(nextUp.ri)}.`};
     return {html:`Next: v ${vs(nextUp.m)} (${roundName(nextUp.ri,nextUp.m)}). Waiting for a table${ahead>0?`, ${ahead} match${ahead===1?"":"es"} before yours`:": you're next"}.`};
   }
   if(t.champion===me)return {html:`You're the champion! ${TOAD}`};
@@ -1371,12 +1376,20 @@ function renderOrder(){
   renderScreenArea($("orderView"));
 }
 
+// "round 3", "the quarter-finals"
+const theRound=ri=>{const n=roundName(ri).toLowerCase();return /^round/.test(n)?esc(n):"the "+esc(n)};
+// Every match before the waiting round is over, so only the organiser's go is missing
+function waitsAll(t){
+  const w=Toads.waitRound(t);if(w==null)return false;
+  return (w===0?t.quali.matches:t.rounds[w-1]).every(m=>m.winner||m.bye)&&!Toads.allMatches(t).some(({m,ri})=>ri<w&&ready(m));
+}
 // Round 2 waits (knockouts with round-1 byes): the organiser can put round-1 losers into the byes, then carry on
 const canHold=()=>!S.live||!!ToadsApi.organiser();
 function renderHold(t,only){
-  const box=$("holdPanel"), on=Toads.held(t)&&!t.champion&&only==null;
+  const box=$("holdPanel"), w=Toads.waitRound(t), on=w!=null&&!t.champion&&only==null;
   box.hidden=!on;if(!on){box.innerHTML="";return}
   const r0=t.rounds[0], r2=roundName(1), the=ri=>{const n=roundName(ri);return /^Round/.test(n)?n.toLowerCase():"the "+n.toLowerCase()};
+  if(!Toads.held(t))return renderGate(t,w,box,the);
   if(!canHold()){box.innerHTML=`<h2>Byes</h2><p class="hint">${esc(the(1)).replace(/^./,c=>c.toUpperCase())} start${/^round|^the final$/.test(the(1))?"s":""} when the organiser says so. Until then, players beaten in ${esc(the(0))} may be given a bye.</p>`;return}
   const cand=Toads.backCandidates(t), sel=NET.holdPick||{};
   const open=r0.map((m,mi)=>({m,mi})).filter(({m})=>m.bye&&m.a), taken=r0.map((m,mi)=>({m,mi})).filter(({m})=>m.lucky);
@@ -1391,10 +1404,22 @@ function renderHold(t,only){
     <button type="button" class="${left?"":"primary"}" data-carry>Carry on to ${esc(the(1))}</button>
     ${left?`<span class="hint">${left} match${left===1?" is":"es are"} still to finish in ${esc(the(0))}.</span>`:""}`;
 }
+// The organiser asked to approve each round (tour.gate): round w waits for their go
+function renderGate(t,w,box,the){
+  const Up=s=>s.replace(/^./,c=>c.toUpperCase()), prev=w===0?"qualifying":the(w-1);
+  if(!canHold()){box.innerHTML=`<h2>Next round</h2><p class="hint">${esc(Up(the(w)))} start${/^round|^the final$/.test(the(w))?"s":""} when the organiser says so.</p>`;return}
+  const left=w===0?t.quali.matches.filter(m=>!m.winner).length:t.rounds[w-1].filter(m=>!m.bye&&!m.winner).length;
+  box.innerHTML=`<h2>Next round</h2>
+    <p class="hint">${esc(Up(the(w)))} won't start until you say so.</p>
+    ${NET.holdMsg&&Date.now()-NET.holdMsg.at<10000?`<p class="msg ${NET.holdMsg.ok?"good":"bad"}">${esc(NET.holdMsg.text)}</p>`:""}
+    <button type="button" class="${left?"":"primary"}" data-carry>Start ${esc(the(w))}</button>
+    ${left?`<span class="hint">${left} match${left===1?" is":"es are"} still to finish in ${esc(prev)}.</span>`:""}
+    <button type="button" class="link" data-ungate>Stop waiting for me between rounds</button>`;
+}
 async function holdAction(body,ok){
   let r;
   if(S.live){r=await editPatch(S.live.id,body);r={ok:r.status===200,error:r.status===200?null:failMsg(r,"do that")};if(r.ok)await liveFetch(true)}
-  else{const t=S.tour;r=body.backIn?Toads.backIn(t,body.backIn.name,body.backIn.mi):body.backOut!=null?Toads.backOut(t,body.backOut):Toads.carryOn(t);r={ok:!!r.ok,error:r.error};save()}
+  else{const t=S.tour;r=body.backIn?Toads.backIn(t,body.backIn.name,body.backIn.mi):body.backOut!=null?Toads.backOut(t,body.backOut):body.gate!==undefined?Toads.setGate(t,body.gate):Toads.carryOn(t);r={ok:!!r.ok,error:r.error};save()}
   NET.holdMsg=r.ok?{text:ok,ok:true,at:Date.now()}:{text:r.error,ok:false,at:Date.now()};NET.holdPick={};
   render();
 }
@@ -1423,7 +1448,7 @@ function renderHub(){
     const lc=S.live?liveCard(k,x):null;
     if(!x){
       const more=list.some(({m})=>!m.winner&&!m.bye);
-      cards+=`<div class="tcard free"><div class="tn"><span>${TN(k)}</span><span class="pill idle">Free</span></div><div class="ti">${only!=null?"No upcoming match.":more?(Toads.held(t)&&t.rounds[0].every(m=>m.winner||m.bye)?`Waiting for the organiser to start ${esc(roundName(1).toLowerCase())==="round 2"?"round 2":"the "+esc(roundName(1).toLowerCase())}.`:"Waiting for earlier matches to finish."):"No more matches."}</div>${lc&&more?lc.main+lc.extra:lc&&myTable(k)?lc.extra:""}</div>`;
+      cards+=`<div class="tcard free"><div class="tn"><span>${TN(k)}</span><span class="pill idle">Free</span></div><div class="ti">${only!=null?"No upcoming match.":more?(waitsAll(t)?`Waiting for the organiser to start ${theRound(Toads.waitRound(t))}.`:"Waiting for earlier matches to finish."):"No more matches."}</div>${lc&&more?lc.main+lc.extra:lc&&myTable(k)?lc.extra:""}</div>`;
       continue;
     }
     const {m,ri,mi}=x, g=m.game&&!m.game.done?m.game:null;
@@ -1454,7 +1479,7 @@ function renderHub(){
   $("nextSummary").textContent=`${wait.length} match${wait.length===1?"":"es"} · table pending`;
   $("nextList").innerHTML=wait.map(({m,ri})=>{
     const still=[m.a,m.b].filter(x=>playingNow.has(x));
-    return `<li><span class="nm">${LB(m,m.a)} v ${LB(m,m.b)}</span><span class="nr">${roundName(ri,m)}</span><span class="pill idle">${ri>=1&&Toads.held(t)?"Waits for the organiser":still.length?`Waiting for ${still.map(esc).join(" & ")}`:"Table pending"}</span></li>`;
+    return `<li><span class="nm">${LB(m,m.a)} v ${LB(m,m.b)}</span><span class="nr">${roundName(ri,m)}</span><span class="pill idle">${Toads.waitRound(t)!=null&&ri>=Toads.waitRound(t)?"Waits for the organiser":still.length?`Waiting for ${still.map(esc).join(" & ")}`:"Table pending"}</span></li>`;
   }).join("");
   $("bracket").innerHTML=bracketHTML();
   $("qualiWrap").hidden=!t.quali||only!=null;
@@ -1793,7 +1818,7 @@ function columns(final,winner,g=G(),wins=matchWins,from=1){
 /* ---------- actions ---------- */
 function goHub(){S.last=null;S.focus=null;S.ord=null;S.stage="bracket";render()}
 function startTournament(){
-  S.tour=buildTour(S.players.slice(),S.tables,fmtNow(S.players.length),undefined,qualiPer(S.players.length),freeP(S.players.length),luckyP(S.players.length),topArg(S.players.length),grpArg(S.players.length));settle();goHub();
+  S.tour=buildTour(S.players.slice(),S.tables,fmtNow(S.players.length),undefined,qualiPer(S.players.length),freeP(S.players.length),luckyP(S.players.length),topArg(S.players.length),grpArg(S.players.length),gateOn());settle();goHub();
 }
 // Before every game: one toad each, closest to the hole throws first
 function askOrder(players){
@@ -1987,6 +2012,7 @@ $("teamList").addEventListener("click",e=>{
   if(rm){S.teams.splice(+rm.dataset.rmt,1);render()}
   if(sw){const t=S.teams[+sw.dataset.swap];[t.a,t.b]=[t.b,t.a];render()}
 });
+$("gateOn").addEventListener("change",()=>{S.gate=$("gateOn").checked;save()});
 $("tablesMinus").addEventListener("click",()=>{S.tables=Math.max(1,S.tables-1);render()});
 $("tablesPlus").addEventListener("click",()=>{S.tables=Math.min(MAX_TABLES,S.tables+1);render()});
 $("addForm").addEventListener("submit",e=>{
@@ -2207,7 +2233,8 @@ $("holdPanel").addEventListener("click",e=>{
   if(i){const mi=+i.dataset.holdin, name=(NET.holdPick||{})[mi]||$("holdPanel").querySelector(`[data-holdsel="${mi}"]`).value;if(!name)return;
     const by=t.rounds[0][mi].a;holdAction({backIn:{name,mi}},`${name} takes ${by}'s bye and plays ${by} next.`)}
   if(o){const mi=+o.dataset.holdout, m=t.rounds[0][mi];holdAction({backOut:mi},`${m.b} is out again; ${m.a} has the bye back.`)}
-  if(c)holdAction({carryOn:true},`${roundName(1)} can start now.`);
+  if(c){const w=Toads.waitRound(t);holdAction({carryOn:true},`${roundName(w==null?1:w)} can start now.`)}
+  if(e.target.closest("[data-ungate]"))holdAction({gate:false},"Rounds now start on their own.");
 });
 $("quali").addEventListener("click",e=>{if(e.target.closest("#qualiToggle")){S.qualiCollapsed=!S.qualiCollapsed;render()}});
 $("nextToggle").addEventListener("click",()=>{S.nextOpen=!S.nextOpen;render()});

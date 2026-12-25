@@ -218,6 +218,7 @@ const byesShort=n=>{const b=byesNeeded(n);return b?b-luckyP(n).length:0};
 const freeP=n=>Toads.freeOf(S.players,qualiPer(n),S.freeP);
 // The two-column layout for desktops and laptops (the same width as in app.css)
 const wide=matchMedia("(min-width:1000px)");
+wide.addEventListener("change",()=>render());
 // The matches the draw makes with the list as it stands, so the organiser can shuffle before starting
 function renderDrawPreview(T,n){
   $("drawPrev").hidden=!(T&&n>=3);$("tvPrevBtn").hidden=true;if($("drawPrev").hidden)return;
@@ -321,6 +322,13 @@ function renderOnline(){
   // Tap to add: registered players matching what is typed, at most 12
   const q=nameKey($("nameInput").value.trim()), shown=free.filter(p=>!q||nameKey(p.name).includes(q)).slice(0,12);
   $("regBox").hidden=false;
+  // A wide screen has room for every registered player: those already in stay lit, and a second click takes them out
+  if(wide.matches&&NET.players.length){
+    const all=NET.players.slice().sort(byName).filter(p=>!q||nameKey(p.name).includes(q)), inn=p=>S.players.some(x=>nameKey(x)===nameKey(p.name));
+    $("regChips").innerHTML=all.map(p=>`<button type="button" data-add="${esc(p.name)}" aria-pressed="${inn(p)}">${esc(p.name)}</button>`).join("");
+    $("regHint").textContent=NET.note||(all.length?`Registered players: ${free.length} of ${NET.players.length} not in yet. Click a name to add it, click again to take it out. Type to search.`:"No registered player matches. Add them as a guest.")+(NET.fresh?"":" (Offline: last saved list.)");
+    return;
+  }
   $("regChips").innerHTML=shown.map(p=>`<button type="button" data-add="${esc(p.name)}">${esc(p.name)}</button>`).join("");
   $("regHint").textContent=NET.note||(!NET.players.length?(NET.fresh?"No registered players yet. Add a name, then tap Register to keep it for next time.":"Can't reach the players list. Names you add are guests for now."):
     (shown.length?"Tap a registered player to add them.":q?"No registered player matches. Add them as a guest.":"Every registered player is in.")+(NET.fresh?"":" (Offline: last saved list.)"));
@@ -1969,7 +1977,10 @@ $("playerList").addEventListener("click",e=>{
   const r=e.target.closest("button[data-reg]");if(r){registerPlayer(S.players[+r.dataset.reg]);return}
   const b=e.target.closest("button[data-i]");if(b){const [nm]=S.players.splice(+b.dataset.i,1);delete S.wins[nm];render()}});
 if(NET.on){
-  $("regChips").addEventListener("click",e=>{const b=e.target.closest("button[data-add]");if(b&&!S.players.includes(b.dataset.add)){S.players.push(b.dataset.add);$("nameInput").value="";NET.note="";render()}});
+  $("regChips").addEventListener("click",e=>{const b=e.target.closest("button[data-add]");if(!b)return;
+    const i=S.players.indexOf(b.dataset.add);
+    if(i<0){S.players.push(b.dataset.add);$("nameInput").value="";NET.note="";render()}
+    else if(wide.matches){S.players.splice(i,1);delete S.wins[b.dataset.add];render()}});
   $("nameInput").addEventListener("input",()=>renderOnline());
   $("venueSelect").addEventListener("change",()=>{S.venue=$("venueSelect").value;save()});
   $("menuBtn").addEventListener("click",openMenu);

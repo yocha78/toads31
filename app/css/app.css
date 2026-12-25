@@ -654,6 +654,13 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
   #setup #drawPrevBody{max-height:calc(100vh - 340px);overflow:auto}
   #setup #startBtn{order:-1}
   #setup .codebox{margin-top:auto}
+  /* every registered player at once: lit = already in */
+  #setup .regbox{background:var(--bg);border-radius:12px;padding:12px}
+  #setup .regbox .chips{max-height:300px;overflow:auto;display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:6px}
+  #setup .regbox .chips button{padding:6px 10px;border-radius:8px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--surface)}
+  #setup .regbox .chips button[aria-pressed="true"]{background:var(--brass);border-color:var(--brass);color:var(--brass-ink);font-weight:700}
+  #setup .regbox .chips button[aria-pressed="true"]::before{content:"\2713  "}
+  #setup #liveCreate{display:flex;flex-direction:column;gap:12px}
   /* this whole panel is wide, so the tabs needn't stretch so far */
   #setup .seg.tabs button{padding:12px}
 }

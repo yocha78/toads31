@@ -163,37 +163,38 @@ function renderTop(on){
     +Toads.topsOf(n).map(k=>`<option value="${k}"${!all&&k===top?" selected":""}>Top ${k} of ${n}${k===2?" (straight to the final)":""}</option>`).join(""));
 }
 // Groups: the organiser's picks (S.grp), checked against the number of players
-const grpArg=n=>fmtNow(n)==="groups"?Toads.groupOpts(n,S.grp):null;
+// Groups are always dealt out from the list (1st to A, 2nd to B…): Shuffle mixes the list
+const grpOpts=n=>Toads.groupOpts(n,{...S.grp,block:false});
+const grpArg=n=>fmtNow(n)==="groups"?grpOpts(n):null;
 // Go-through choices: 2, 4, 8… overall, "top 1, 2… of each group" (group places only), and everyone
 function grpTops(n){
-  const o=Toads.groupOpts(n,S.grp), G=Toads.groupCount(n,o.size), small=Math.floor(n/G), out=[];
+  const o=grpOpts(n), G=Toads.groupCount(n,o.size), small=Math.floor(n/G), out=[];
   for(let k=knockSize(n)<n?knockSize(n):n/2;k>=2;k/=2)out.push(k);
   if(o.pick==="pos")for(let x=1;x<small;x++)if(x*G>=2&&x*G<n&&!out.includes(x*G))out.push(x*G);
   out.push(n);
   return out.sort((a,b)=>b-a);
 }
-const grpTop=n=>{const o=Toads.groupOpts(n,S.grp), d=Toads.groupTopDefault(n,o.size);return grpTops(n).includes(S.grpTop)?S.grpTop:d};
+const grpTop=n=>{const o=grpOpts(n), d=Toads.groupTopDefault(n,o.size);return grpTops(n).includes(S.grpTop)?S.grpTop:d};
 // "the 11 group winners and the 5 best seconds", for a go-through count with group places first
 function grpWho(n,T){
-  const o=Toads.groupOpts(n,S.grp), G=Toads.groupCount(n,o.size), full=Math.floor(T/G), rest=T-full*G;
+  const o=grpOpts(n), G=Toads.groupCount(n,o.size), full=Math.floor(T/G), rest=T-full*G;
   const pl=["winner","second","third","fourth","fifth","sixth","seventh"], word=i=>pl[i]||`${i+1}th`;
   const all=k=>k===1?`the ${G} group winners`:`the top ${k} of each group`;
   if(T===n)return "everyone";
   if(!full)return `the ${T} best group winners`;
   return rest?`${all(full)} and the ${rest===1?"best":`${rest} best`} ${word(full)}${rest===1?"":"s"}`:all(full);
 }
-function grpMatches(n){const o=Toads.groupOpts(n,S.grp);return Toads.splitGroups(S.players,o.size,o.block).reduce((a,g)=>a+g.length*(g.length-1)/2,0)}
+function grpMatches(n){const o=grpOpts(n);return Toads.splitGroups(S.players,o.size,o.block).reduce((a,g)=>a+g.length*(g.length-1)/2,0)}
 function renderGroups(on){
-  for(const id of ["grpSizeRow","grpPickRow","grpTopRow","grpDealRow","grpOneRow","grpHint","grpFixRow"])$(id).hidden=!on;
+  for(const id of ["grpSizeRow","grpPickRow","grpTopRow","grpOneRow","grpHint","grpFixRow"])$(id).hidden=!on;
   if(!on)return;
-  const n=S.players.length, o=Toads.groupOpts(n,S.grp), T=grpTop(n), K=Toads.bracketSize(T);
+  const n=S.players.length, o=grpOpts(n), T=grpTop(n), K=Toads.bracketSize(T);
   $("grpFixRow").hidden=o.pick!=="pos";$("grpFix").value=o.fixed?"fixed":"results";
   setOpts("grpSize",Toads.groupSizes(n).map(s=>{const g=Toads.splitGroups(S.players,s,o.block), big=g.filter(x=>x.length===s).length;
     return `<option value="${s}"${s===o.size?" selected":""}>${s} (${g.length} groups)</option>`}).join(""));
   $("grpPick").value=o.pick;
   setOpts("grpTop",grpTops(n).map(k=>{const b=Toads.bracketSize(k)-k, lab=k===n?`All ${n}`:`${k}`;
     return `<option value="${k}"${k===T?" selected":""}>${lab}${b?` (${b} byes)`:""}</option>`}).join(""));
-  $("grpDeal").value=o.block?"block":"deal";
   $("grpOne").checked=o.one;
   const tables=Math.max(1,Math.min(S.tables,Math.floor(n/2))), gm=grpMatches(n), total=gm+T-1;
   $("grpHint").textContent=`${T===n?`All ${n} go through`:o.pick==="pos"?`${T} go through: ${grpWho(n,T)}`:`The ${T} best records go through`}${K>T?`, and the top ${K-T} get a bye`:""}. ${gm} group matches, ${total} in all with the knockout of ${K}, on ${tables} table${tables===1?"":"s"} (${perTable(total,tables)} per table).`;
@@ -291,7 +292,7 @@ function tourHint(n){
     return `${base} With ${n} players, ${b} player${b===1?"":"s"} picked at random get${b===1?"s":""} a bye and skip round 1 (you can choose them yourself in the preview below). Byes only happen in round 1, so after that everyone plays every round.`+(n===3?" With 3 players that means the bye goes straight to the final.":"");
   }
   if(fmt==="groups"){
-    const o=Toads.groupOpts(n,S.grp), G=Toads.groupCount(n,o.size), T=grpTop(n), K2=Toads.bracketSize(T), b=K2-T;
+    const o=grpOpts(n), G=Toads.groupCount(n,o.size), T=grpTop(n), K2=Toads.bracketSize(T), b=K2-T;
     return `${base} With ${n} players there are ${G} groups of ${o.size}${n%G?` or ${o.size-1}`:""} first: everyone plays everyone in their group once${o.one?", each group at one table":""}. Then ${T===n?`all ${n} go`:o.pick==="pos"?`${T} go through (${grpWho(n,T)})`:`the ${T} best records overall go through`} into a seeded knockout${b?` of ${K2}, and the top ${b} get a bye through round 1`:""}. ${o.pick==="pos"?o.fixed?" The knockout places are fixed from the start (1st Group A v 2nd Group B…).":" The knockout places follow the results: the best group winner is seed 1.":""} Records from groups of different sizes are compared by share of matches won, then games won − lost per match, then points per toad.`;
   }
   const per=qualiPer(n), f=freeP(n), fr=f?` ${f} plays no qualifying match and goes straight through, seeded just below the byes${fmt==="all"?"":" (so the top seed, as this format has no byes)"}.`:"";
@@ -2030,14 +2031,13 @@ $("modeTour").addEventListener("click",()=>{S.mode="tournament";render();if(NET.
 $("fmtQuali").addEventListener("click",()=>{if(powQ(S.players.length))S.qualiPow=true;if(S.tourFormat==="byes"||S.tourFormat==="groups")S.tourFormat=S.qualiAll?"all":"quali";save();render()});
 $("fmtByes").addEventListener("click",()=>{if(powQ(S.players.length)){S.qualiPow=false;if(S.tourFormat==="groups")S.tourFormat=S.qualiAll?"all":"quali"}else S.tourFormat="byes";save();render()});
 $("fmtGroups").addEventListener("click",()=>{S.tourFormat="groups";save();render()});
-const setGrp=(k,v)=>{S.grp={...Toads.groupOpts(S.players.length,S.grp),[k]:v};save();render()};
+const setGrp=(k,v)=>{S.grp={...grpOpts(S.players.length),[k]:v};save();render()};
 // On a touch screen a dropdown lets go of focus once picked, before the setup redraws (iPhone scrolling)
 $("setup").addEventListener("change",e=>{if(e.target.tagName==="SELECT"&&matchMedia("(pointer:coarse)").matches)e.target.blur()},true);
 $("grpSize").addEventListener("change",()=>{S.grpTop=null;setGrp("size",+$("grpSize").value)});
 $("grpPick").addEventListener("change",()=>setGrp("pick",$("grpPick").value));
 $("grpTop").addEventListener("change",()=>{S.grpTop=+$("grpTop").value;save();render()});
 $("grpFix").addEventListener("change",()=>setGrp("fixed",$("grpFix").value==="fixed"));
-$("grpDeal").addEventListener("change",()=>setGrp("block",$("grpDeal").value==="block"));
 $("grpOne").addEventListener("change",()=>setGrp("one",$("grpOne").checked));
 $("meSel").addEventListener("change",()=>{if(S.live){S.live.me=$("meSel").value||null;S.live.meCalled=undefined;save();render()}});
 $("soundOn").addEventListener("change",()=>{try{localStorage.setItem("toads31.sound",$("soundOn").checked?"on":"off")}catch(e){}if($("soundOn").checked)croak()});

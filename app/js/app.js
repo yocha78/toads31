@@ -91,11 +91,9 @@ function renderSetup(){
   $("tablesRow").hidden=!T;
   const odd=T&&n>=3&&knockSize(n)!==n;
   $("formatRow").hidden=!odd;
-  $("fmtQuali").setAttribute("aria-pressed",S.tourFormat!=="byes"&&S.tourFormat!=="all");
-  $("fmtAll").setAttribute("aria-pressed",S.tourFormat==="all");
+  $("fmtQuali").setAttribute("aria-pressed",S.tourFormat!=="byes");
   $("fmtByes").setAttribute("aria-pressed",S.tourFormat==="byes");
-  if(odd){$("fmtQuali").textContent=`Top ${qualiTop(n)} go through`;$("fmtAll").textContent=`All ${n} go through`}
-  renderTop(T&&odd&&S.tourFormat==="quali");
+  renderTop(T&&odd&&S.tourFormat!=="byes");
   renderPer(T&&odd&&S.tourFormat!=="byes");
   $("tablesVal").textContent=S.tables;
   $("tablesMinus").disabled=S.tables<=1;
@@ -131,13 +129,16 @@ function renderLiveSetup(){
 // Qualifying: how many matches each player plays, each choice with the matches per table it makes
 const qualiPer=n=>Toads.qualiPers(n).includes(S.qualiPer)?S.qualiPer:2;
 function tourMatches(n,per){const K=knockSize(n), q=K<n?Math.floor(n*per/2):0;return {quali:q,total:q+(K<n&&S.tourFormat==="all"?n:K<n?qualiTop(n):K)-1}}
-// Qualifying round (format "quali"): how many go through to the knockout, the organiser's pick, else as many as fit
+// Qualifying round: how many go through to the knockout, the organiser's pick, else as many as fit.
+// One dropdown for both qualifying formats: "All n" is format "all" (byes for the top seeds), "Top K" is format "quali".
 const qualiTop=n=>Toads.topsOf(n).includes(S.qualiTop)?S.qualiTop:knockSize(n);
 const topArg=n=>S.tourFormat==="quali"&&qualiTop(n)!==knockSize(n)?qualiTop(n):null;
 function renderTop(on){
   $("topRow").hidden=!on;if(!on)return;
   const n=S.players.length, top=qualiTop(n);
-  $("topSel").innerHTML=Toads.topsOf(n).map(k=>`<option value="${k}"${k===top?" selected":""}>Top ${k} of ${n}${k===2?" (straight to the final)":""}</option>`).join("");
+  const all=S.tourFormat==="all", b=Toads.bracketSize(n)-n;
+  $("topSel").innerHTML=`<option value="all"${all?" selected":""}>All ${n} (${b===1?"the top one gets":`top ${b} get`} a bye)</option>`
+    +Toads.topsOf(n).map(k=>`<option value="${k}"${!all&&k===top?" selected":""}>Top ${k} of ${n}${k===2?" (straight to the final)":""}</option>`).join("");
 }
 const perTable=(total,tables)=>{const x=total/tables;return Number.isInteger(x)?`${x}`:`${Math.floor(x)}–${Math.ceil(x)}`};
 function renderPer(on){
@@ -1832,13 +1833,12 @@ function undo(){
 $("modePractice").addEventListener("click",()=>{if(S.mode==="tournament")S.mode=S.practice==="duo"?"duo":"single";if(S.mode==="duo"&&!S.teams.length&&S.players.length>=2)addTeam();else render()});
 $("modeSingle").addEventListener("click",()=>{S.mode=S.practice="single";render()});
 $("modeTour").addEventListener("click",()=>{S.mode="tournament";render();if(NET.on)loadLiveList()});
-$("fmtQuali").addEventListener("click",()=>{S.tourFormat="quali";render()});
+$("fmtQuali").addEventListener("click",()=>{if(S.tourFormat==="byes")S.tourFormat=S.qualiAll?"all":"quali";render()});
 $("fmtByes").addEventListener("click",()=>{S.tourFormat="byes";render()});
-$("fmtAll").addEventListener("click",()=>{S.tourFormat="all";render()});
 $("meSel").addEventListener("change",()=>{if(S.live){S.live.me=$("meSel").value||null;S.live.meCalled=undefined;save();render()}});
 $("soundOn").addEventListener("change",()=>{try{localStorage.setItem("toads31.sound",$("soundOn").checked?"on":"off")}catch(e){}if($("soundOn").checked)croak()});
 $("perSel").addEventListener("change",()=>{S.qualiPer=+$("perSel").value;save();render()});
-$("topSel").addEventListener("change",()=>{S.qualiTop=+$("topSel").value;save();render()});
+$("topSel").addEventListener("change",()=>{const v=$("topSel").value;S.qualiAll=v==="all";S.tourFormat=S.qualiAll?"all":"quali";if(!S.qualiAll)S.qualiTop=+v;save();render()});
 $("freeSel").addEventListener("change",()=>{S.freeP=$("freeSel").value;render()});
 $("drawPrevBody").addEventListener("click",e=>{
   const b=e.target.closest("[data-bye]");if(!b||b.disabled)return;

@@ -109,16 +109,16 @@
         <option value="best">Best records overall</option>
       </select>
     </div>
+    <div class="stepper" id="grpFixRow" hidden>
+      <label for="grpFix"><b>Knockout places</b> <span class="hint">(fixed: everyone sees their path from the start)</span></label>
+      <select id="grpFix">
+        <option value="fixed">Fixed: 1st A v 2nd B…</option>
+        <option value="results">By results</option>
+      </select>
+    </div>
     <div class="stepper" id="grpTopRow" hidden>
       <label for="grpTop"><b>Go through to the knockout</b> </label>
       <select id="grpTop"></select>
-    </div>
-    <div class="stepper" id="grpDealRow" hidden>
-      <label for="grpDeal"><b>Groups from the list</b> <span class="hint">(from the list order)</span></label>
-      <select id="grpDeal">
-        <option value="deal">Dealt out</option>
-        <option value="block">In blocks</option>
-      </select>
     </div>
     <label class="check" id="grpOneRow" hidden><input type="checkbox" id="grpOne"> Each group plays at one table (groups take turns when there are more groups than tables)</label>
     <p class="hint" id="grpHint" hidden></p>
@@ -467,7 +467,7 @@
     <button class="ghost" id="undoWinBtn">Undo winning throw</button>
   </section>
   <p class="hint" id="syncNote" style="text-align:center" aria-live="polite" hidden></p>
-  <p class="hint" id="verLine" style="text-align:center">Version 25 Dec 2026 · Groups: small groups play all against all, then a knockout · Organiser starts each round · iPhone scrolling fixed</p>
+  <p class="hint" id="verLine" style="text-align:center">Version 25 Dec 2026 (late) · Groups: fixed knockout places and a TV knockout preview · Organiser starts each round · iPhone scrolling fixed</p>
 </div>
 
 <!-- TV SCREEN (#tv-<code>): one tournament for a big screen in the pub -->

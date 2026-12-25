@@ -663,3 +663,23 @@ test("groups: matches are named after their group",()=>{
   assert.equal(T.roundName(t,-1,t.quali.matches[0]),"Group A");
   assert.equal(T.roundName(t,-1),"Qualifying");
 });
+test("groups: fixed knockout places are set at the start and filled from the group places",()=>{
+  const t=T.buildTour(names(32),6,"groups",undefined,2,null,null,16,{size:4});
+  const fix=t.quali.fix;
+  assert.equal(fix.length,8);
+  assert.ok(fix.every(([a,b])=>a.p===1&&b.p===2&&a.g!==b.g));
+  T.settle(t);playAllQuali(t);
+  const tabs=T.groupTables(t);
+  t.rounds[0].forEach((m,j)=>{
+    const [a,b]=fix[j];
+    assert.equal(m.a,tabs[a.g].rows[a.p-1].name);assert.equal(m.b,tabs[b.g].rows[b.p-1].name);
+  });
+  // places by results when asked, and for tournaments from before (no q.fix)
+  assert.equal(T.buildTour(names(32),6,"groups",undefined,2,null,null,16,{size:4,fixed:false}).quali.fix,undefined);
+  assert.equal(T.buildTour(names(32),6,"groups",undefined,2,null,null,16,{size:4,pick:"best"}).quali.fix,undefined);
+  // 43 into 16: the 5 places for second places are "best 2nd #1…5", kept apart from their own group's winner
+  const u=T.buildTour(names(43),6,"groups",undefined,2,null,null,16,{size:4});
+  assert.equal(u.quali.fix.flat().filter(x=>x.k).length,5);
+  T.settle(u);playAllQuali(u);
+  assert.ok(u.rounds[0].every(m=>T.groupOf(u.quali,m.a)!==T.groupOf(u.quali,m.b)));
+});

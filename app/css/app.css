@@ -629,7 +629,7 @@ body.tvmode{background:#141a18;color:var(--chalk);overflow:hidden}
 .tvboard .gcard h4{font-size:.9em;margin:.2em .3em}
 .tvboard .gcard h4 span{font-size:.8em}
 .tvboard .gcard .qtab{font-size:.8em}
-#grpSizeRow select,#grpPickRow select,#grpDealRow select,#grpTopRow select{flex:none;min-width:10.5em}
+#grpSizeRow select,#grpFixRow select,#grpPickRow select,#grpTopRow select{flex:none;min-width:10.5em}
 /* Registered players: a button opens an A to Z list (full screen on a phone, inline on a desktop) */
 .regopen{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid var(--brass);background:var(--surface)}
 .regopen span{font-size:.88rem;color:var(--muted)}
